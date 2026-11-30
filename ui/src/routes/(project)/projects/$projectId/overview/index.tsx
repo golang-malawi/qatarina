@@ -233,7 +233,11 @@ function ProjectOverview() {
                             </Progress.Track>
                           </Progress.Root>
                           <Text fontSize="sm" color="fg.subtle" whiteSpace="nowrap">
-                            {t("projects.overview.active_plans.progress", { done, total })}
+                            {/* Progress is counted from assignments, so without testers there is
+                                nothing to count, rather than nothing done */}
+                            {total > 0
+                              ? t("projects.overview.active_plans.progress", { done, total })
+                              : t("projects.overview.active_plans.no_testers")}
                           </Text>
                           {planFailed > 0 && (
                             <Badge colorPalette="danger" variant="subtle">

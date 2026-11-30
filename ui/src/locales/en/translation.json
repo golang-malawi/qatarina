@@ -675,6 +675,7 @@
   "projects.overview.active_plans.view_all": "View all",
   "projects.overview.active_plans.empty": "There are no active test plans in this project yet.",
   "projects.overview.active_plans.progress": "{{done}} of {{total}} tested",
+  "projects.overview.active_plans.no_testers": "No testers assigned",
   "projects.overview.active_plans.failed_one": "{{count}} failed",
   "projects.overview.active_plans.failed_other": "{{count}} failed",
   "features.create.title": "Create Feature / Component / Module",
