@@ -159,7 +159,7 @@ func (s *Server) getTestRun(ctx context.Context, req mcp.CallToolRequest) (*mcp.
 	}
 	testRun, err := s.testRunService.GetOneTestRun(ctx, testRunID)
 	if err != nil {
-		return mcp.NewToolResultError(err.Error()), nil
+		return lookupError("test run", testRunID, err), nil
 	}
 	results, err := s.testRunService.FindResults(ctx, testRunID)
 	if err != nil {
@@ -280,7 +280,7 @@ func (s *Server) recordTestComment(ctx context.Context, req mcp.CallToolRequest)
 		return mcp.NewToolResultError("content must not be empty"), nil
 	}
 	if _, err := s.testRunService.GetOneTestRun(ctx, testRunID); err != nil {
-		return mcp.NewToolResultError(err.Error()), nil
+		return lookupError("test run", testRunID, err), nil
 	}
 
 	comment, err := s.testRunService.CreateComment(ctx, testRunID, identity.UserID, content)

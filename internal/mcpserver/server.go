@@ -195,7 +195,7 @@ func (s *Server) whoami(ctx context.Context, _ mcp.CallToolRequest) (*mcp.CallTo
 	}
 	user, err := s.userService.GetOne(ctx, int32(identity.UserID))
 	if err != nil {
-		return mcp.NewToolResultError(fmt.Sprintf("failed to load user %d: %v", identity.UserID, err)), nil
+		return lookupError("user", identity.UserID, err), nil
 	}
 	return jsonResult(user)
 }

@@ -88,8 +88,8 @@ func (s *Server) addTestCases(ctx context.Context, req mcp.CallToolRequest) (*mc
 	if errs := validation.ValidateStruct(request); errs != nil {
 		return mcp.NewToolResultError(errs.Error()), nil
 	}
-	if _, err := s.projectService.FindByID(ctx, request.ProjectID); err != nil {
-		return mcp.NewToolResultError(fmt.Sprintf("failed to load project %d: %v", request.ProjectID, err)), nil
+	if _, errResult := s.loadProject(ctx, request.ProjectID); errResult != nil {
+		return errResult, nil
 	}
 
 	createdByID := strconv.FormatInt(identity.UserID, 10)
@@ -205,7 +205,7 @@ func (s *Server) updateTestCase(ctx context.Context, req mcp.CallToolRequest) (*
 	}
 	existing, err := s.testCaseService.FindByID(ctx, testCaseID)
 	if err != nil {
-		return mcp.NewToolResultError(fmt.Sprintf("failed to load test case %s: %v", testCaseID, err)), nil
+		return lookupError("test case", testCaseID, err), nil
 	}
 
 	// Start from the current values so fields that are not given stay as they are

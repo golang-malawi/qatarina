@@ -86,8 +86,8 @@ func (s *Server) listProjectTestPlans(ctx context.Context, req mcp.CallToolReque
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
-	if _, err := s.projectService.FindByID(ctx, int64(projectID)); err != nil {
-		return mcp.NewToolResultError(fmt.Sprintf("failed to load project %d: %v", projectID, err)), nil
+	if _, errResult := s.loadProject(ctx, int64(projectID)); errResult != nil {
+		return errResult, nil
 	}
 
 	testPlans, err := s.testPlanService.FindAllByProjectID(ctx, int64(projectID))
