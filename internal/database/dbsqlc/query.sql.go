@@ -2700,7 +2700,7 @@ SELECT
               SELECT 1 FROM test_runs tr
               WHERE tr.test_plan_id = pc.test_plan_id
                 AND tr.test_case_id = pc.test_case_id
-                AND tr.tested_by_id = pc.assigned_to_id
+                AND (tr.tested_by_id = pc.assigned_to_id OR tr.assigned_to_id = pc.assigned_to_id)
                 AND tr.result_state IN ('passed', 'failed')
           )
     ) AS tested_assignments_count
@@ -2764,20 +2764,20 @@ SELECT
         SELECT 1 FROM test_runs tr
         WHERE tr.test_plan_id = pc.test_plan_id
           AND tr.test_case_id = pc.test_case_id
-          AND tr.tested_by_id = pc.assigned_to_id
+          AND (tr.tested_by_id = pc.assigned_to_id OR tr.assigned_to_id = pc.assigned_to_id)
           AND tr.result_state IN ('passed', 'failed')
     ))::bigint AS tested_count,
     COUNT(*) FILTER (WHERE EXISTS (
         SELECT 1 FROM test_runs tr
         WHERE tr.test_plan_id = pc.test_plan_id
           AND tr.test_case_id = pc.test_case_id
-          AND tr.tested_by_id = pc.assigned_to_id
+          AND (tr.tested_by_id = pc.assigned_to_id OR tr.assigned_to_id = pc.assigned_to_id)
           AND tr.result_state IN ('passed', 'failed')
           AND tr.is_closed
     ))::bigint AS reviewed_count
 FROM test_plan_cases pc
 LEFT JOIN users u ON u.id = pc.assigned_to_id
-WHERE pc.test_plan_id = $1
+WHERE pc.test_plan_id = $1 AND pc.assigned_to_id <> 0
 GROUP BY pc.assigned_to_id, u.first_name, u.last_name, u.display_name, u.email
 ORDER BY pc.assigned_to_id
 `
@@ -2791,10 +2791,16 @@ type GetTestPlanTesterProgressRow struct {
 }
 
 // Progress of each tester on a test plan, counted from their assignments.
-// An assigned test case is tested once the tester has recorded a result
-// (passed or failed) for it at least once, recording it again does not change
-// the count, and reviewed once one of those runs has been closed by the plan
-// owner. A run without a result yet (pending) does not count.
+// A test case can be assigned to several testers and each of them tests it, so
+// an assignment only counts the runs of that tester: the ones they recorded, or
+// the ones made for them (assigned to them) when someone else recorded the
+// result on their behalf. Another tester's run, e.g. from before the case was
+// reassigned, does not count.
+// An assigned test case is tested once a result (passed or failed) has been
+// recorded for it at least once, recording it again does not change the count,
+// and reviewed once one of those runs has been closed by the plan owner. A run
+// without a result yet (pending) does not count. Test cases without a tester
+// (assigned_to_id 0) are left out.
 func (q *Queries) GetTestPlanTesterProgress(ctx context.Context, testPlanID int64) ([]GetTestPlanTesterProgressRow, error) {
 	rows, err := q.db.QueryContext(ctx, getTestPlanTesterProgress, testPlanID)
 	if err != nil {

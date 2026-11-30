@@ -6607,8 +6607,8 @@ paths:
   /v1/test-plans/{testPlanID}/tester-progress:
     get:
       description: For each tester, the number of assigned test cases, how many they
-        have tested (recorded at least once) and how many of those the plan owner
-        has reviewed (closed)
+        have tested (a result recorded at least once, by them or on their behalf)
+        and how many of those the plan owner has reviewed (closed)
       operationId: GetTestPlanTesterProgress
       parameters:
       - description: Test Plan ID

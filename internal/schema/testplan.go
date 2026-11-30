@@ -64,8 +64,9 @@ type UpdateTestPlanCaseUrgencyRequest struct {
 }
 
 // TesterProgress is how far one tester is through their test cases on a test plan.
-// A test case counts as tested once the tester has recorded it at least once,
-// and as reviewed once the plan owner has closed one of those recordings.
+// A test case counts as tested once a result has been recorded for it at least once,
+// by the tester or by someone else on their behalf, and as reviewed once the plan
+// owner has closed one of those recordings.
 type TesterProgress struct {
 	TesterID       int64  `json:"tester_id"`
 	TesterName     string `json:"tester_name"`

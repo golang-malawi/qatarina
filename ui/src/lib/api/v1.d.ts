@@ -2343,7 +2343,7 @@ export interface paths {
         };
         /**
          * Get the testing progress of each tester on a test plan
-         * @description For each tester, the number of assigned test cases, how many they have tested (recorded at least once) and how many of those the plan owner has reviewed (closed)
+         * @description For each tester, the number of assigned test cases, how many they have tested (a result recorded at least once, by them or on their behalf) and how many of those the plan owner has reviewed (closed)
          */
         get: operations["GetTestPlanTesterProgress"];
         put?: never;

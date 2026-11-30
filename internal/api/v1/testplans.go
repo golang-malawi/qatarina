@@ -151,7 +151,7 @@ func GetTestPlanTestRuns(testPlanService services.TestPlanService, logger loggin
 //
 //	@ID				GetTestPlanTesterProgress
 //	@Summary		Get the testing progress of each tester on a test plan
-//	@Description	For each tester, the number of assigned test cases, how many they have tested (recorded at least once) and how many of those the plan owner has reviewed (closed)
+//	@Description	For each tester, the number of assigned test cases, how many they have tested (a result recorded at least once, by them or on their behalf) and how many of those the plan owner has reviewed (closed)
 //	@Tags			test-plans
 //	@Accept			json
 //	@Produce		json
