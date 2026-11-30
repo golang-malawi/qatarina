@@ -3245,11 +3245,11 @@ export interface components {
         };
         "schema.SelectionDraftsResponse": {
             /** @description Codes of the first drafts, for display */
-            codes?: string[];
+            codes: string[];
             /** @description Number of drafts in the selection */
-            count?: number;
+            count: number;
             /** @description IDs of every draft in the selection */
-            test_case_ids?: string[];
+            test_case_ids: string[];
         };
         "schema.SetCommentReaction": {
             emoji: string;
@@ -5073,6 +5073,15 @@ export interface operations {
             };
             /** @description Bad Request */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["problemdetail.ProblemDetail"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

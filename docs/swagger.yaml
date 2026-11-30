@@ -1130,6 +1130,10 @@ components:
             type: string
           type: array
           uniqueItems: false
+      required:
+      - codes
+      - count
+      - test_case_ids
       type: object
     schema.SetCommentReaction:
       properties:
@@ -3302,6 +3306,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/problemdetail.ProblemDetail'
           description: Bad Request
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Not Found
         "500":
           content:
             application/json:
