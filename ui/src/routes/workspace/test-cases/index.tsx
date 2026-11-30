@@ -63,9 +63,6 @@ function TestCasePage() {
           <Link to="/workspace/test-cases/new">
             <Button colorPalette="brand">{t("test_cases.create_new")}</Button>
           </Link>
-          <Button colorPalette="success">
-            {t("test_cases.import_from_excel")}
-          </Button>
         </HStack>
       </Flex>
 
