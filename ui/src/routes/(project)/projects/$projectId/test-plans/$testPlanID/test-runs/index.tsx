@@ -34,6 +34,7 @@ import {
   getTestRunsByPlan,
 } from "@/services/TestRunService";
 import { formatFileSize, getStoredFileUrl } from "@/lib/files";
+import { isAwaitingReview } from "@/lib/test-runs";
 import $api from "@/lib/api/query";
 import { useTranslation } from "react-i18next";
 
@@ -52,30 +53,38 @@ const TEST_RUNS_ANCHOR = "test-runs";
 export const Route = createFileRoute(
   "/(project)/projects/$projectId/test-plans/$testPlanID/test-runs/"
 )({
-  // ?review=awaiting lets other pages link straight to the runs waiting for review
-  validateSearch: (search: Record<string, unknown>): { review?: ReviewFilter } => {
-    const review = search.review;
-    return review === "awaiting" || review === "reviewed" ? { review } : {};
+  // ?review=awaiting and ?result=pending let other pages link straight to the runs
+  // waiting for review or for a result
+  validateSearch: (
+    search: Record<string, unknown>
+  ): { review?: ReviewFilter; result?: ResultFilter } => {
+    const { review, result } = search;
+    return {
+      ...(review === "awaiting" || review === "reviewed" ? { review } : {}),
+      ...(RESULT_FILTERS.includes(result as (typeof RESULT_FILTERS)[number])
+        ? { result: result as ResultFilter }
+        : {}),
+    };
   },
   component: TestPlanTestRunsPage,
 });
-
-function isAwaitingReview(run: TestRunItem) {
-  return !run.is_closed && getResultState(run.result_state) !== "pending";
-}
 
 function TestPlanTestRunsPage() {
   const { t } = useTranslation();
   const { projectId, testPlanID } = Route.useParams();
 
   const [searchTerm, setSearchTerm] = useState("");
-  const [resultFilter, setResultFilter] = useState<ResultFilter>("all");
   const [envFilter, setEnvFilter] = useState<number | "all">("all");
-  const { review: reviewFilter = "all" } = Route.useSearch();
+  const { review: reviewFilter = "all", result: resultFilter = "all" } = Route.useSearch();
   const navigate = Route.useNavigate();
   const setReviewFilter = (value: ReviewFilter) =>
     navigate({
       search: (prev) => ({ ...prev, review: value === "all" ? undefined : value }),
+      replace: true,
+    });
+  const setResultFilter = (value: ResultFilter) =>
+    navigate({
+      search: (prev) => ({ ...prev, result: value === "all" ? undefined : value }),
       replace: true,
     });
   const [closingRunId, setClosingRunId] = useState<string | null>(null);
@@ -140,9 +149,12 @@ function TestPlanTestRunsPage() {
     envFilter !== "all";
   const clearFilters = () => {
     setSearchTerm("");
-    setResultFilter("all");
     setEnvFilter("all");
-    setReviewFilter("all");
+    // One navigation, so clearing one filter in the URL does not undo the other
+    navigate({
+      search: (prev) => ({ ...prev, review: undefined, result: undefined }),
+      replace: true,
+    });
   };
 
   // The list sits below the plan header, so scroll to it once it has loaded
