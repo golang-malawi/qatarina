@@ -44,6 +44,7 @@ import { toaster } from "@/components/ui/toaster";
 import $api from "@/lib/api/query";
 import { components } from "@/lib/api/v1";
 import { MarkdownChecklist } from "@/components/MarkdownChecklist";
+import { invalidateTestPlanProgress } from "@/services/TestPlanService";
 import {
   applyChecklistState,
   useChecklistState,
@@ -272,6 +273,9 @@ function InboxTestCaseView() {
       // and the filter options
       queryClient.invalidateQueries({ queryKey: ["testCases", "inbox"] });
       queryClient.invalidateQueries(findTestCaseSummaryQueryOptions);
+      if (tc.test_plan_id) {
+        invalidateTestPlanProgress(queryClient, tc.test_plan_id);
+      }
 
       if (nextId) {
         goToTestCase(nextId, nav?.next_test_plan_id);

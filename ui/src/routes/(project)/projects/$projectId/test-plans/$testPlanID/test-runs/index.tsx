@@ -35,6 +35,7 @@ import {
 } from "@/services/TestRunService";
 import { formatFileSize, getStoredFileUrl } from "@/lib/files";
 import { isAwaitingReview } from "@/lib/test-runs";
+import { invalidateTestPlanProgress } from "@/services/TestPlanService";
 import $api from "@/lib/api/query";
 import { useTranslation } from "react-i18next";
 
@@ -175,9 +176,7 @@ function TestPlanTestRunsPage() {
       toaster.success({ title: t("test_plans.close_run.success") });
       await refetch();
       // A closed run moves its test case from awaiting review to reviewed
-      queryClient.invalidateQueries({
-        queryKey: ["get", "/v1/test-plans/{testPlanID}/tester-progress"],
-      });
+      invalidateTestPlanProgress(queryClient, testPlanID);
     } catch (closeError) {
       console.error("Failed to close test run", closeError);
       toaster.error({ title: t("test_plans.close_run.error") });

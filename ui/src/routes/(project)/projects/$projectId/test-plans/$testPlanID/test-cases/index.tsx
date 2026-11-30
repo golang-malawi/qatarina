@@ -4,6 +4,7 @@ import {
   assignTestersToTestPlan,
   useTestPlanQuery,
   useUpdateTestPlanCaseUrgencyMutation,
+  invalidateTestPlanProgress,
 } from "@/services/TestPlanService";
 
 import {
@@ -26,7 +27,7 @@ import {
   Text,
 } from "@chakra-ui/react";
 
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { IconSearch, IconUserPlus, IconUsers } from "@tabler/icons-react";
 import { type ElementType, useMemo, useState } from "react";
@@ -64,6 +65,7 @@ function TestPlanTestCasesPage() {
   const { t } = useTranslation();
   const { projectId, testPlanID } = Route.useParams();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
 
   const [searchTerm, setSearchTerm] = useState("");
 
@@ -158,6 +160,8 @@ function TestPlanTestCasesPage() {
       });
       toaster.success({ title: t("test_plans.confirm_assignment") });
       await refetch();
+      // New assignments change each tester's progress and the plan's counts
+      invalidateTestPlanProgress(queryClient, testPlanID);
     } catch (assignError: any) {
       console.error("Failed to assign testers", assignError);
       toaster.error({
