@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -89,17 +90,21 @@ func SearchProjects(projectService services.ProjectService, logger logging.Logge
 //	@Param			projectID	path		string	true	"Project ID"
 //	@Success		200			{object}	schema.ProjectResponse
 //	@Failure		400			{object}	problemdetail.ProblemDetail
+//	@Failure		404			{object}	problemdetail.ProblemDetail
 //	@Failure		500			{object}	problemdetail.ProblemDetail
 //	@Router			/v1/projects/{projectID} [get]
 func GetOneProject(projectService services.ProjectService) fiber.Handler {
 	return func(c *fiber.Ctx) error {
 		projectID, err := c.ParamsInt("projectID", 0)
-		if err != nil {
+		if err != nil || projectID <= 0 || projectID > math.MaxInt32 {
 			return problemdetail.BadRequest(c, "failed to parse id from path")
 		}
-		project, err := projectService.FindByID(context.Background(), int64(projectID))
+		// FindByID logs unexpected errors; a missing project is a normal 404.
+		project, err := projectService.FindByID(c.UserContext(), int64(projectID))
 		if err != nil {
-			// TODO: logging
+			if errors.Is(err, sql.ErrNoRows) {
+				return problemdetail.NotFound(c, "project not found")
+			}
 			return problemdetail.ServerErrorProblem(c, "failed to process request")
 		}
 		return c.JSON(schema.NewProjectResponse(project, nil))

@@ -129,8 +129,10 @@ func (s *projectServiceImpl) FindAll(ctx context.Context) ([]dbsqlc.Project, err
 
 // FindByID implements ProjectService.
 func (s *projectServiceImpl) FindByID(ctx context.Context, projectID int64) (*dbsqlc.Project, error) {
-	if project, err := s.db.GetProject(context.Background(), int32(projectID)); err != nil {
-		s.logger.Error(s.name, "failed to fetch project", "projectID", projectID, "error", err)
+	if project, err := s.db.GetProject(ctx, int32(projectID)); err != nil {
+		if !errors.Is(err, sql.ErrNoRows) {
+			s.logger.Error(s.name, "failed to fetch project", "projectID", projectID, "error", err)
+		}
 		return nil, err
 	} else {
 		return &project, nil
