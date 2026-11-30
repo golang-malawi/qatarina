@@ -1,4 +1,4 @@
-name: Automatically Fix Bugs with Claude
+name: "Claude: Fix Issue"
 
 on:
     issues:
@@ -9,7 +9,7 @@ concurrency:
     cancel-in-progress: false
 
 jobs:
-    fix-bug:
+    fix-issue:
         if: github.event.label.name == 'claude-fix'
 
         runs-on: ubuntu-latest
