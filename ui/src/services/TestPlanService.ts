@@ -1,7 +1,7 @@
 import { apiClient } from "@/lib/api/query";
 import $api from "@/lib/api/query";
 import { components } from "@/lib/api/v1";
-import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
 export type TestPlan = components["schemas"]["schema.TestPlanResponseItem"];
@@ -36,6 +36,29 @@ export function useTestPlanQuery(testPlanID: string) {
   return $api.useQuery("get", "/v1/test-plans/{testPlanID}", {
     params: { path: { testPlanID } },
   });
+}
+
+// How many of their assigned test cases each tester has tested and how many of those were reviewed
+export function useTestPlanTesterProgressQuery(testPlanID: string) {
+  return $api.useQuery("get", "/v1/test-plans/{testPlanID}/tester-progress", {
+    params: { path: { testPlanID } },
+  });
+}
+
+// Refreshes what a test plan shows about its progress, after a result is recorded
+// or testers are assigned: each tester's progress, the plan's counts and its test runs
+export function invalidateTestPlanProgress(
+  queryClient: QueryClient,
+  testPlanID: string | number
+) {
+  const path = { testPlanID: String(testPlanID) };
+  queryClient.invalidateQueries({
+    queryKey: ["get", "/v1/test-plans/{testPlanID}/tester-progress", { params: { path } }],
+  });
+  queryClient.invalidateQueries({
+    queryKey: ["get", "/v1/test-plans/{testPlanID}", { params: { path } }],
+  });
+  queryClient.invalidateQueries({ queryKey: ["testRuns", String(testPlanID)] });
 }
 
 export function useCreateTestPlanMutation() {

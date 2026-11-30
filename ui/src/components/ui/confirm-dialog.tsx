@@ -11,6 +11,13 @@ type ConfirmDialogProps = {
   cancelLabel?: string;
   confirmColorPalette?: "red" | "brand" | "green" | "orange" | "gray";
   onConfirm: () => Promise<void> | void;
+  // Stops confirming, e.g. while something the action needs is not done yet
+  confirmDisabled?: boolean;
+  // Called each time the dialog opens, e.g. to refresh what it shows
+  onOpen?: () => void;
+  // Extra content shown under the description, such as a warning. A function
+  // receives a callback that closes the dialog, e.g. for links inside it.
+  children?: ReactNode | ((close: () => void) => ReactNode);
 };
 
 export function ConfirmDialog({
@@ -21,6 +28,9 @@ export function ConfirmDialog({
   cancelLabel = "Cancel",
   confirmColorPalette = "red",
   onConfirm,
+  confirmDisabled = false,
+  onOpen,
+  children,
 }: ConfirmDialogProps) {
   const [open, setOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -40,7 +50,11 @@ export function ConfirmDialog({
   return (
     <AppDialog
       open={open}
-      onOpenChange={(details) => !isSubmitting && setOpen(details.open)}
+      onOpenChange={(details) => {
+        if (isSubmitting) return;
+        setOpen(details.open);
+        if (details.open) onOpen?.();
+      }}
       title={title}
       trigger={trigger}
       footer={
@@ -56,6 +70,7 @@ export function ConfirmDialog({
             colorPalette={confirmColorPalette}
             onClick={handleConfirm}
             loading={isSubmitting}
+            disabled={confirmDisabled}
           >
             {confirmLabel}
           </Button>
@@ -63,6 +78,7 @@ export function ConfirmDialog({
       }
     >
       {description ? <Text color="fg.subtle">{description}</Text> : null}
+      {typeof children === "function" ? children(() => setOpen(false)) : children}
     </AppDialog>
   );
 }

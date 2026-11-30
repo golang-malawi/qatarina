@@ -50,6 +50,7 @@ import {
   preconditionsChecklistKey,
 } from "@/lib/preconditions-checklist";
 import { useTranslation } from "react-i18next";
+import { invalidateTestPlanProgress } from "@/services/TestPlanService";
 
 // Runs for a test plan; shared by every row from the same plan
 const testRunsByPlanQueryOptions = (testPlanId: number) =>
@@ -402,7 +403,7 @@ export function SheetView({
         resetChecklistState(descriptionChecklistKey(currentUser?.user_id, variables.tc.id));
       }
       if (variables.tc.test_plan_id) {
-        queryClient.invalidateQueries({ queryKey: ["testRuns", variables.tc.test_plan_id] });
+        invalidateTestPlanProgress(queryClient, variables.tc.test_plan_id);
       }
     },
     onError: () => {

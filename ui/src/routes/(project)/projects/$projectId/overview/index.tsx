@@ -191,11 +191,11 @@ function ProjectOverview() {
         ) : (
           <Stack gap={2}>
             {activePlans.slice(0, MAX_ACTIVE_PLANS).map((plan) => {
-              const planPassed = plan.passed_count ?? 0;
               const planFailed = plan.failed_count ?? 0;
-              const total =
-                plan.num_test_cases ?? planPassed + planFailed + (plan.pending_count ?? 0);
-              const done = planPassed + planFailed;
+              // Each test case assigned to each tester, counted once when the tester has
+              // recorded it, so recording again never takes progress past 100%
+              const total = plan.assignments ?? 0;
+              const done = plan.tested_assignments ?? 0;
               const percent = total > 0 ? Math.round((done / total) * 100) : 0;
               const title = plan.description?.trim() || `Test Plan #${plan.id}`;
 
@@ -233,7 +233,11 @@ function ProjectOverview() {
                             </Progress.Track>
                           </Progress.Root>
                           <Text fontSize="sm" color="fg.subtle" whiteSpace="nowrap">
-                            {t("projects.overview.active_plans.progress", { done, total })}
+                            {/* Progress is counted from assignments, so without testers there is
+                                nothing to count, rather than nothing done */}
+                            {total > 0
+                              ? t("projects.overview.active_plans.progress", { done, total })
+                              : t("projects.overview.active_plans.no_testers")}
                           </Text>
                           {planFailed > 0 && (
                             <Badge colorPalette="danger" variant="subtle">

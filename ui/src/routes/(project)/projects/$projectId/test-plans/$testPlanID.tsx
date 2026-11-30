@@ -34,13 +34,17 @@ import {
   IconX,
 } from "@tabler/icons-react";
 import { useState, useEffect } from "react";
+import { useQuery } from "@tanstack/react-query";
 import {
   closeTestPlan,
   reopenTestPlan,
   useTestPlanQuery,
+  useTestPlanTesterProgressQuery,
   changeTestPlanEnvironment,
 } from "@/services/TestPlanService";
 import { openReportInNewTab, saveReportFile } from "@/services/ReportService";
+import { getTestRunsByPlan } from "@/services/TestRunService";
+import { countOpenTestRuns } from "@/lib/test-runs";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { MetricCard } from "@/components/ui/metric-card";
 import { toaster } from "@/components/ui/toaster";
@@ -52,6 +56,10 @@ import $api from "@/lib/api/query";
 import { useTranslation } from "react-i18next";
 
 type TestPlanData = components["schemas"]["schema.TestPlanResponseItem"];
+
+// The close dialog names at most this many testers who have not finished, the rest
+// are counted and the owner is sent to the Testers tab for the full breakdown
+const MAX_LISTED_TESTERS = 5;
 
 type NavItem = {
   label: string;
@@ -87,6 +95,39 @@ function ViewTestPlan() {
     isLoading: boolean;
     error: unknown;
     refetch: () => Promise<unknown>;
+  };
+
+  // Used to warn, before closing, about assigned test cases that are not done yet
+  const progressQuery = useTestPlanTesterProgressQuery(testPlanID);
+  const testerProgress = progressQuery.data?.testers ?? [];
+  const notTestedOf = (p: (typeof testerProgress)[number]) =>
+    (p.assigned_count ?? 0) - (p.tested_count ?? 0);
+  // Furthest behind first, so the names shown are the ones worth following up
+  const behindTesters = testerProgress
+    .filter((p) => notTestedOf(p) > 0)
+    .sort((a, b) => notTestedOf(b) - notTestedOf(a));
+  const listedBehindTesters = behindTesters.slice(0, MAX_LISTED_TESTERS);
+  const unlistedTesterCount = behindTesters.length - listedBehindTesters.length;
+  const notTestedCount = behindTesters.reduce(
+    (total, p) => total + (p.assigned_count ?? 0) - (p.tested_count ?? 0),
+    0
+  );
+
+  // The test runs that stop the plan from closing, worked out the same way as the
+  // server does. Shares its cache with the Test Runs tab.
+  const testRunsQuery = useQuery({
+    queryKey: ["testRuns", testPlanID],
+    queryFn: () => getTestRunsByPlan(testPlanID),
+  });
+  const openRuns = countOpenTestRuns(testRunsQuery.data?.test_runs ?? []);
+  const hasOpenRuns = openRuns.waitingForResult > 0 || openRuns.awaitingReview > 0;
+  // Untested test cases only warn, so closing goes ahead, also when progress is unknown
+  const closeNeedsCare = notTestedCount > 0 || progressQuery.isError;
+
+  // Results may have been recorded or testers assigned since these were loaded
+  const refreshCloseChecks = () => {
+    progressQuery.refetch();
+    testRunsQuery.refetch();
   };
 
   const { data: envData } = $api.useQuery(
@@ -257,16 +298,130 @@ function ViewTestPlan() {
               <ConfirmDialog
                 title={t("test_plans.close.confirm_title")}
                 description={t("test_plans.close.confirm_description")}
-                confirmLabel={t("test_plans.close.confirm")}
+                confirmLabel={
+                  closeNeedsCare
+                    ? t("test_plans.close.confirm_anyway")
+                    : t("test_plans.close.confirm")
+                }
                 cancelLabel={t("test_plans.cancel")}
-                confirmColorPalette="green"
+                confirmColorPalette={closeNeedsCare ? "orange" : "green"}
+                // The server refuses to close while test runs are open, so wait for the
+                // latest runs and do not offer to close while any are open
+                confirmDisabled={hasOpenRuns || testRunsQuery.isFetching}
+                onOpen={refreshCloseChecks}
                 onConfirm={handleMarkComplete}
                 trigger={
                   <Button colorPalette="green" loading={isClosing} disabled={isClosing}>
                     {t("test_plans.close.mark_complete")}
                   </Button>
                 }
-              />
+              >
+                {(closeDialog) => (
+                  <Stack gap={3} mt={4}>
+                    {hasOpenRuns && (
+                      <Alert.Root status="error" alignItems="flex-start">
+                        <Alert.Indicator />
+                        <Alert.Content>
+                          <Alert.Title>{t("test_plans.close.open_runs_title")}</Alert.Title>
+                          <Alert.Description>
+                            <Stack gap={1} mt={1}>
+                              {openRuns.awaitingReview > 0 && (
+                                <Text>
+                                  {t("test_plans.close.awaiting_review", { count: openRuns.awaitingReview })}{" "}
+                                  <Link
+                                    to="/projects/$projectId/test-plans/$testPlanID/test-runs"
+                                    params={{ projectId, testPlanID }}
+                                    search={{ review: "awaiting" }}
+                                    hash="test-runs"
+                                    onClick={closeDialog}
+                                    style={{ textDecoration: "underline", fontWeight: 600 }}
+                                  >
+                                    {t("test_plans.close.review_runs")}
+                                  </Link>
+                                </Text>
+                              )}
+                              {openRuns.waitingForResult > 0 && (
+                                <Text>
+                                  {t("test_plans.close.waiting_for_result", { count: openRuns.waitingForResult })}{" "}
+                                  <Link
+                                    to="/projects/$projectId/test-plans/$testPlanID/test-runs"
+                                    params={{ projectId, testPlanID }}
+                                    search={{ result: "pending" }}
+                                    hash="test-runs"
+                                    onClick={closeDialog}
+                                    style={{ textDecoration: "underline", fontWeight: 600 }}
+                                  >
+                                    {t("test_plans.close.show_waiting_runs")}
+                                  </Link>
+                                </Text>
+                              )}
+                              <Text>{t("test_plans.close.open_runs_hint")}</Text>
+                            </Stack>
+                          </Alert.Description>
+                        </Alert.Content>
+                      </Alert.Root>
+                    )}
+                    {notTestedCount > 0 && (
+                      <Alert.Root status="warning" alignItems="flex-start">
+                        <Alert.Indicator />
+                        <Alert.Content>
+                          <Alert.Title>{t("test_plans.close.outstanding_title")}</Alert.Title>
+                          <Alert.Description>
+                            <Box mt={1}>
+                              <Text fontWeight="semibold">
+                                {t("test_plans.close.not_tested", {
+                                  count: notTestedCount,
+                                  testers: behindTesters.length,
+                                })}
+                              </Text>
+                              <Box as="ul" ps={5} listStyleType="disc">
+                                {listedBehindTesters.map((p) => (
+                                  <li key={p.tester_id}>
+                                    {t("test_plans.close.tester_not_tested", {
+                                      name: p.tester_name || `User ${p.tester_id}`,
+                                      count: notTestedOf(p),
+                                      total: p.assigned_count ?? 0,
+                                    })}
+                                  </li>
+                                ))}
+                              </Box>
+                              {unlistedTesterCount > 0 && (
+                                <Text mt={1}>
+                                  {t("test_plans.close.more_testers", { count: unlistedTesterCount })}{" "}
+                                  <Link
+                                    to="/projects/$projectId/test-plans/$testPlanID/testers"
+                                    params={{ projectId, testPlanID }}
+                                    hash="testers"
+                                    onClick={closeDialog}
+                                    style={{ textDecoration: "underline", fontWeight: 600 }}
+                                  >
+                                    {t("test_plans.close.open_testers")}
+                                  </Link>
+                                </Text>
+                              )}
+                              <Text mt={2} fontSize="sm">
+                                {t("test_plans.close.assignee_results_only")}
+                              </Text>
+                            </Box>
+                          </Alert.Description>
+                        </Alert.Content>
+                      </Alert.Root>
+                    )}
+                    {progressQuery.isError && (
+                      <Alert.Root status="warning">
+                        <Alert.Indicator />
+                        <Alert.Description>{t("test_plans.close.progress_error")}</Alert.Description>
+                      </Alert.Root>
+                    )}
+                    {testRunsQuery.isError && (
+                      <Alert.Root status="warning">
+                        <Alert.Indicator />
+                        <Alert.Description>{t("test_plans.close.runs_error")}</Alert.Description>
+                      </Alert.Root>
+                    )}
+                  </Stack>
+                )}
+              </ConfirmDialog>
             )}
           </HStack>
         }
