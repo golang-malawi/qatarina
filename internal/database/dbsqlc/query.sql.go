@@ -5579,7 +5579,11 @@ SELECT COUNT(*)
 FROM test_cases
 WHERE project_id = $1
   AND (suggested IS NULL OR suggested = false)
-  AND ($2::text = '' OR title ILIKE '%' || $2::text || '%' OR code ILIKE '%' || $2::text || '%')
+  AND ($2::text = ''
+    OR code ILIKE '%' || $2::text || '%'
+    OR title ILIKE '%' || $2::text || '%'
+    OR description ILIKE '%' || $2::text || '%'
+    OR feature_or_module ILIKE '%' || $2::text || '%')
 `
 
 type TestCaseCountByProjectPagedParams struct {

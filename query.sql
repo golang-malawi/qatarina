@@ -323,7 +323,11 @@ SELECT COUNT(*)
 FROM test_cases
 WHERE project_id = sqlc.arg(project_id)
   AND (suggested IS NULL OR suggested = false)
-  AND (sqlc.arg(search)::text = '' OR title ILIKE '%' || sqlc.arg(search)::text || '%' OR code ILIKE '%' || sqlc.arg(search)::text || '%');
+  AND (sqlc.arg(search)::text = ''
+    OR code ILIKE '%' || sqlc.arg(search)::text || '%'
+    OR title ILIKE '%' || sqlc.arg(search)::text || '%'
+    OR description ILIKE '%' || sqlc.arg(search)::text || '%'
+    OR feature_or_module ILIKE '%' || sqlc.arg(search)::text || '%');
 
 -- name: TestCaseListByAssignedUser :many
 -- The user's inbox has one row per assignment, so a test case assigned to the user in
