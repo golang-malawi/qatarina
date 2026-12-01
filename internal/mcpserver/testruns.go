@@ -208,11 +208,11 @@ func (s *Server) recordTestResult(ctx context.Context, req mcp.CallToolRequest) 
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
-	planActive, err := s.testRunService.IsTestPlanActive(ctx, testPlanID)
+	accepts, err := s.planAcceptsResults(ctx, plan)
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
-	if !planActive || plan.IsLocked {
+	if !accepts {
 		return mcp.NewToolResultError(fmt.Sprintf("test plan %d is closed and no longer accepts results", testPlanID)), nil
 	}
 
@@ -261,6 +261,16 @@ func (s *Server) recordTestResult(ctx context.Context, req mcp.CallToolRequest) 
 		TestRunResponse: schema.NewTestRunResponseFromEntity(committed),
 		ResultID:        resultID,
 	})
+}
+
+// planAcceptsResults reports whether results can still be recorded in the plan:
+// it must be neither closed nor locked.
+func (s *Server) planAcceptsResults(ctx context.Context, plan *schema.TestPlanResponseItem) (bool, error) {
+	active, err := s.testRunService.IsTestPlanActive(ctx, plan.ID)
+	if err != nil {
+		return false, err
+	}
+	return active && !plan.IsLocked, nil
 }
 
 func (s *Server) recordTestComment(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
