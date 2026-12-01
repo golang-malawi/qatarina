@@ -71,7 +71,7 @@ func recordTestResultTool() mcp.Tool {
 	return mcp.NewTool("record_test_result",
 		mcp.WithDescription("Record whether a test case passed or failed in a test plan, as the authenticated "+
 			"user, the same way a tester does from their inbox. The test case must be assigned to you in the "+
-			"plan (see get_test_plan), the plan must be open and the test case must not be a draft. Describe "+
+			"plan (see list_my_inbox), the plan must be open and the test case must not be a draft. Describe "+
 			"what actually happened in actual_result, especially for failures."),
 		mcp.WithNumber("test_plan_id", mcp.Required(), mcp.Description("ID of the test plan, as returned by list_project_test_plans.")),
 		mcp.WithString("test_case_id", mcp.Required(), mcp.Description("ID of the test case.")),
@@ -208,11 +208,11 @@ func (s *Server) recordTestResult(ctx context.Context, req mcp.CallToolRequest) 
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
-	planActive, err := s.testRunService.IsTestPlanActive(ctx, testPlanID)
+	accepts, err := s.planAcceptsResults(ctx, plan)
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
-	if !planActive || plan.IsLocked {
+	if !accepts {
 		return mcp.NewToolResultError(fmt.Sprintf("test plan %d is closed and no longer accepts results", testPlanID)), nil
 	}
 
@@ -261,6 +261,16 @@ func (s *Server) recordTestResult(ctx context.Context, req mcp.CallToolRequest) 
 		TestRunResponse: schema.NewTestRunResponseFromEntity(committed),
 		ResultID:        resultID,
 	})
+}
+
+// planAcceptsResults reports whether results can still be recorded in the plan:
+// it must be neither closed nor locked.
+func (s *Server) planAcceptsResults(ctx context.Context, plan *schema.TestPlanResponseItem) (bool, error) {
+	active, err := s.testRunService.IsTestPlanActive(ctx, plan.ID)
+	if err != nil {
+		return false, err
+	}
+	return active && !plan.IsLocked, nil
 }
 
 func (s *Server) recordTestComment(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {

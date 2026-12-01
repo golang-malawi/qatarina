@@ -1029,6 +1029,13 @@ as done by the user the server runs as.
 | `assign_test_cases` | | Assigns up to 100 test cases to testers within a test plan. |
 | `add_test_plan_comment` | | Comments on a test plan, or replies to a comment. |
 
+### Tester inbox
+
+| Tool | | What it does |
+| --- | --- | --- |
+| `list_my_inbox` | read | Lists the test cases assigned to you, by default only those still to do. |
+| `get_inbox_test_case` | | Returns one inbox test case with its environment and base URL, and marks it as viewed. |
+
 ### Test runs
 
 | Tool | | What it does |
@@ -1119,6 +1126,31 @@ current values. `tags` replaces the existing tags, and an empty
 - The environment must belong to the project.
 - `update_test_plan` changes only the fields given. Complete or locked plans
   cannot be changed, and a plan's assignments and results are kept.
+
+### Working through your inbox
+
+The agent can work through your tester inbox for you: it lists the test cases
+assigned to you, carries out each one, and records whether it passed or
+failed. For example:
+
+> Work through my Qatarina inbox for the Release 2.4 plan. Test each case on
+> staging and record the results.
+
+- `list_my_inbox` lists the test cases assigned to the user the server runs
+  as, newest plan first. By default it only lists work still to do, as the
+  inbox does. It can be narrowed by `project_id`, `test_plan_id`,
+  `environment_id`, `module` or `search`, and `include_closed` also lists
+  finished work.
+- `get_inbox_test_case` takes a `test_case_id` and optionally a
+  `test_plan_id`. It returns the test case's description and preconditions,
+  the environment and its `base_url`, and `can_record_result`, which is false
+  when the plan is closed or locked or the test case is a draft. It marks the
+  assignment as viewed, as opening it in the inbox does.
+- The agent records each outcome with `record_test_result`.
+
+The MCP server does not perform the tests itself. The agent does, with
+whatever tools it has, such as a browser or a terminal. Check what it recorded,
+as the results are recorded under your name.
 
 ### Recording results
 
