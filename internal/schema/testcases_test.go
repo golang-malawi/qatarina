@@ -19,7 +19,7 @@ func TestValidateBulkTestCases(t *testing.T) {
 	}
 	err := validation.ValidateStruct(bulkRequest)
 	assert.NotNil(t, err)
-	assert.ErrorContains(t, err, "max")
+	assert.ErrorContains(t, err, "test_cases must have at most 100 items (got 101)")
 }
 
 func TestParsePriorityLevel(t *testing.T) {
@@ -33,7 +33,7 @@ func TestParsePriorityLevel(t *testing.T) {
 
 func TestValidatePriorityAndUrgency(t *testing.T) {
 	err := validation.ValidateStruct(UpdateTestPlanCaseUrgencyRequest{Urgency: "critical"})
-	assert.ErrorContains(t, err, "oneof")
+	assert.ErrorContains(t, err, "must be one of: low, medium, high, urgent")
 
 	err = validation.ValidateStruct(UpdateTestPlanCaseUrgencyRequest{Urgency: "urgent"})
 	assert.Nil(t, err)
@@ -43,7 +43,7 @@ func TestValidatePriorityAndUrgency(t *testing.T) {
 		PlanID:       1,
 		PlannedTests: []TestCaseAssignment{{TestCaseID: "x", UserIDs: []int64{1}, Urgency: "critical"}},
 	})
-	assert.ErrorContains(t, err, "oneof")
+	assert.ErrorContains(t, err, "must be one of: low, medium, high, urgent")
 }
 
 func TestValidateAssignAllTestCasesToPlan(t *testing.T) {
@@ -56,14 +56,14 @@ func TestValidateAssignAllTestCasesToPlan(t *testing.T) {
 	assert.Nil(t, err)
 
 	err = validation.ValidateStruct(AssignTestsToPlanRequest{ProjectID: 1, PlanID: 1})
-	assert.ErrorContains(t, err, "required_without")
+	assert.ErrorContains(t, err, "is required when all_test_cases is not given")
 
 	err = validation.ValidateStruct(AssignTestsToPlanRequest{
 		ProjectID:    1,
 		PlanID:       1,
 		AllTestCases: &ProjectTestCaseSelection{},
 	})
-	assert.ErrorContains(t, err, "UserIDs")
+	assert.ErrorContains(t, err, "all_test_cases.user_ids is required")
 
 	err = validation.ValidateStruct(AssignTestsToPlanRequest{
 		ProjectID: 1,
@@ -73,5 +73,5 @@ func TestValidateAssignAllTestCasesToPlan(t *testing.T) {
 			ExcludedTestCaseIDs: []string{"not-a-uuid"},
 		},
 	})
-	assert.ErrorContains(t, err, "uuid")
+	assert.ErrorContains(t, err, "must be a valid UUID")
 }
