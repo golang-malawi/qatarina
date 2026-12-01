@@ -1,6 +1,9 @@
 name: Docker Publish
 
 on:
+  push:
+    branches:
+      - main
   workflow_dispatch:
     inputs:
       tag_name:
@@ -8,6 +11,10 @@ on:
         required: true
         default: latest
         type: string
+
+concurrency:
+  group: docker-publish-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build-and-push:
@@ -34,5 +41,5 @@ jobs:
           context: .
           push: true
           tags: |
-            ghcr.io/${{ github.repository }}:${{ inputs.tag_name }}
+            ghcr.io/${{ github.repository }}:${{ inputs.tag_name || 'latest' }}
             ghcr.io/${{ github.repository }}:${{ github.sha }}
