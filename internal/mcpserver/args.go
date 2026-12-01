@@ -2,6 +2,8 @@ package mcpserver
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -128,7 +130,16 @@ func matchesAny(query string, fields ...string) bool {
 func (s *Server) loadProject(ctx context.Context, projectID int64) (*dbsqlc.Project, *mcp.CallToolResult) {
 	project, err := s.projectService.FindByID(ctx, projectID)
 	if err != nil {
-		return nil, mcp.NewToolResultError(fmt.Sprintf("failed to load project %d: %v", projectID, err))
+		return nil, lookupError("project", projectID, err)
 	}
 	return project, nil
+}
+
+// lookupError turns a failed lookup into a tool error. A missing record gives a
+// plain "<what> <id> not found" so database details never reach the client.
+func lookupError(what string, id any, err error) *mcp.CallToolResult {
+	if errors.Is(err, sql.ErrNoRows) {
+		return mcp.NewToolResultError(fmt.Sprintf("%s %v not found", what, id))
+	}
+	return mcp.NewToolResultError(fmt.Sprintf("failed to load %s %v: %v", what, id, err))
 }

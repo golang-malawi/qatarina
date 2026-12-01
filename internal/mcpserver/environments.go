@@ -40,8 +40,8 @@ func (s *Server) listProjectEnvironments(ctx context.Context, req mcp.CallToolRe
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
-	if _, err := s.projectService.FindByID(ctx, int64(projectID)); err != nil {
-		return mcp.NewToolResultError(fmt.Sprintf("failed to load project %d: %v", projectID, err)), nil
+	if _, errResult := s.loadProject(ctx, int64(projectID)); errResult != nil {
+		return errResult, nil
 	}
 
 	environments, err := s.environmentService.FindByProjectID(ctx, int64(projectID))
@@ -65,8 +65,8 @@ func (s *Server) createProjectEnvironment(ctx context.Context, req mcp.CallToolR
 		return mcp.NewToolResultError(errs.Error()), nil
 	}
 
-	if _, err := s.projectService.FindByID(ctx, int64(projectID)); err != nil {
-		return mcp.NewToolResultError(fmt.Sprintf("failed to load project %d: %v", projectID, err)), nil
+	if _, errResult := s.loadProject(ctx, int64(projectID)); errResult != nil {
+		return errResult, nil
 	}
 
 	existing, err := s.environmentService.FindByProjectID(ctx, int64(projectID))

@@ -72,7 +72,7 @@ func (s *Server) getTestCase(ctx context.Context, req mcp.CallToolRequest) (*mcp
 	}
 	testCase, err := s.testCaseService.FindByID(ctx, testCaseID)
 	if err != nil {
-		return mcp.NewToolResultError(fmt.Sprintf("failed to load test case %s: %v", testCaseID, err)), nil
+		return lookupError("test case", testCaseID, err), nil
 	}
 
 	runs, err := s.testRunService.FindFiltered(ctx, schema.TestRunFilter{
