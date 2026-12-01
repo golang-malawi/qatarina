@@ -71,7 +71,7 @@ func recordTestResultTool() mcp.Tool {
 	return mcp.NewTool("record_test_result",
 		mcp.WithDescription("Record whether a test case passed or failed in a test plan, as the authenticated "+
 			"user, the same way a tester does from their inbox. The test case must be assigned to you in the "+
-			"plan (see get_test_plan), the plan must be open and the test case must not be a draft. Describe "+
+			"plan (see list_my_inbox), the plan must be open and the test case must not be a draft. Describe "+
 			"what actually happened in actual_result, especially for failures."),
 		mcp.WithNumber("test_plan_id", mcp.Required(), mcp.Description("ID of the test plan, as returned by list_project_test_plans.")),
 		mcp.WithString("test_case_id", mcp.Required(), mcp.Description("ID of the test case.")),

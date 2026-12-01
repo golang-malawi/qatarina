@@ -180,6 +180,10 @@ func (s *Server) registerTools() {
 	s.mcp.AddTool(updateTestPlanTool(), s.updateTestPlan)
 	s.mcp.AddTool(addTestPlanCommentTool(), s.addTestPlanComment)
 
+	// Tester inbox
+	s.mcp.AddTool(listMyInboxTool(), s.listMyInbox)
+	s.mcp.AddTool(getInboxTestCaseTool(), s.getInboxTestCase)
+
 	// Test runs
 	s.mcp.AddTool(listTestRunsTool(), s.listTestRuns)
 	s.mcp.AddTool(getTestRunTool(), s.getTestRun)
