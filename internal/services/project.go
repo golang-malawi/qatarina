@@ -58,17 +58,21 @@ func (s *projectServiceImpl) Create(ctx context.Context, request *schema.NewProj
 		isPublic = *request.IsPublic
 	}
 
-	// The project and its creator's admin membership are created together, so
-	// a project never exists without an admin
-	tx, err := s.rawDB.BeginTx(ctx, nil)
-	if err != nil {
-		s.logger.Error(s.name, "failed to start transaction", "error", err)
+	// Every project belongs to an organization: the one asked for, or the
+	// creator's personal one. Access to it comes from roles there.
+	orgID := request.OrgID
+	if orgID == 0 {
+		var err error
+		if orgID, err = s.accessService.EnsurePersonalOrg(ctx, request.ProjectOwnerID); err != nil {
+			s.logger.Error(s.name, "failed to find personal organization", "userID", request.ProjectOwnerID, "error", err)
+			return nil, err
+		}
+	}
+	if _, err := s.accessService.AuthorizeOrg(ctx, request.ProjectOwnerID, orgID, PermProjectCreate); err != nil {
 		return nil, err
 	}
-	defer tx.Rollback() //nolint:errcheck
-	txQueries := s.db.WithTx(tx)
 
-	projectID, err := txQueries.CreateProject(ctx, dbsqlc.CreateProjectParams{
+	projectID, err := s.db.CreateProject(ctx, dbsqlc.CreateProjectParams{
 		Title:                   request.Name,
 		Code:                    request.Code,
 		Description:             request.Description,
@@ -82,17 +86,10 @@ func (s *projectServiceImpl) Create(ctx context.Context, request *schema.NewProj
 		UpdatedAt:               time.Now(),
 		AutomatedTestingEnabled: request.AutomatedTestingEnabled,
 		SupportedRunners:        request.SupportedRunners,
+		OrgID:                   int32(orgID),
 	})
 	if err != nil {
 		s.logger.Error(s.name, "failed to create project", "error", err)
-		return nil, err
-	}
-	if err := s.accessService.AddCreatorAsAdmin(ctx, txQueries, int64(projectID), request.ProjectOwnerID); err != nil {
-		s.logger.Error(s.name, "failed to add project creator as admin", "projectID", projectID, "error", err)
-		return nil, err
-	}
-	if err := tx.Commit(); err != nil {
-		s.logger.Error(s.name, "failed to commit new project", "error", err)
 		return nil, err
 	}
 

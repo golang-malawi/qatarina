@@ -25,6 +25,7 @@ func TestCommentsStayOnTheirTestPlan(t *testing.T) {
 		db.Exec(`DELETE FROM test_cases WHERE project_id = $1`, projectID)
 		db.Exec(`DELETE FROM test_plans WHERE id = ANY($1::int[])`, pqIntArray(planIDs...))
 		db.Exec(`DELETE FROM projects WHERE id = $1`, projectID)
+		db.Exec(`DELETE FROM orgs WHERE created_by_id = ANY($1::int[])`, pqIntArray(userIDs...))
 		db.Exec(`DELETE FROM users WHERE id = ANY($1::int[])`, pqIntArray(userIDs...))
 	})
 
@@ -45,8 +46,15 @@ func TestCommentsStayOnTheirTestPlan(t *testing.T) {
 	alice, bob := newUser("Alice"), newUser("Bob")
 
 	if err := db.QueryRow(
-		`INSERT INTO projects (title, description, owner_user_id, created_at, updated_at)
-		 VALUES ($1, 'comment scope fixture', $2, NOW(), NOW()) RETURNING id`,
+		`WITH org AS (
+			   -- Every project belongs to an organization: the owner's personal one
+			   INSERT INTO orgs (name, created_by_id, created_at, updated_at, is_personal)
+			   VALUES ('Fixture', $2, NOW(), NOW(), TRUE)
+			   ON CONFLICT (created_by_id) WHERE is_personal DO UPDATE SET updated_at = NOW()
+			   RETURNING id
+			 )
+			 INSERT INTO projects (title, description, owner_user_id, created_at, updated_at, org_id)
+			 VALUES ($1, 'comment scope fixture', $2, NOW(), NOW(), (SELECT id FROM org)) RETURNING id`,
 		"Comment scope "+uniqueEmail("p"), alice,
 	).Scan(&projectID); err != nil {
 		t.Fatalf("creating project failed: %v", err)

@@ -16,6 +16,9 @@ type NewProjectRequest struct {
 	ParentProjectID         int64                `json:"parent_project_id,omitempty"`
 	Environments            []EnvironmentRequest `json:"environments,omitempty"`
 	AutomatedTestingEnabled bool                 `json:"automated_testing_enabled"`
+	// The organization the project belongs to. Defaults to the creator's
+	// personal organization.
+	OrgID int64 `json:"org_id,omitempty"`
 	// Whether anyone signed in can view the project. Defaults to public.
 	IsPublic         *bool    `json:"is_public,omitempty"`
 	SupportedRunners []string `json:"supported_runners,omitempty"`
@@ -43,19 +46,21 @@ type ProjectListResponse struct {
 }
 
 type ProjectResponse struct {
-	ID                      int32    `json:"id"`
-	Title                   string   `json:"title"`
-	Code                    string   `json:"code"`
-	Description             string   `json:"description"`
-	Version                 string   `json:"version"`
-	IsActive                bool     `json:"is_active"`
-	IsPublic                bool     `json:"is_public"`
-	WebsiteUrl              string   `json:"website_url"`
-	GithubUrl               string   `json:"github_url"`
-	TrelloUrl               string   `json:"trello_url"`
-	JiraUrl                 string   `json:"jira_url"`
-	MondayUrl               string   `json:"monday_url"`
-	OwnerUserID             int32    `json:"owner_user_id"`
+	ID          int32  `json:"id"`
+	Title       string `json:"title"`
+	Code        string `json:"code"`
+	Description string `json:"description"`
+	Version     string `json:"version"`
+	IsActive    bool   `json:"is_active"`
+	IsPublic    bool   `json:"is_public"`
+	WebsiteUrl  string `json:"website_url"`
+	GithubUrl   string `json:"github_url"`
+	TrelloUrl   string `json:"trello_url"`
+	JiraUrl     string `json:"jira_url"`
+	MondayUrl   string `json:"monday_url"`
+	OwnerUserID int32  `json:"owner_user_id"`
+	// The organization the project belongs to
+	OrgID                   int32    `json:"org_id"`
 	CreatedAt               string   `json:"created_at"`
 	UpdatedAt               string   `json:"updated_at"`
 	ParentProjectID         int32    `json:"parent_project_id"`
@@ -78,6 +83,7 @@ func NewProjectResponse(data *dbsqlc.Project, owner *dbsqlc.User) ProjectRespons
 		JiraUrl:                 data.JiraUrl.String,
 		MondayUrl:               data.MondayUrl.String,
 		OwnerUserID:             data.OwnerUserID,
+		OrgID:                   data.OrgID,
 		CreatedAt:               formatDateTime(data.CreatedAt),
 		UpdatedAt:               formatDateTime(data.UpdatedAt),
 		ParentProjectID:         data.ParentProjectID.Int32,

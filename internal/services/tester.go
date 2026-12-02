@@ -73,17 +73,19 @@ func (s *testerServiceImpl) Invite(context.Context, any) (any, error) {
 }
 
 func (s *testerServiceImpl) Assign(ctx context.Context, projectID, userID int64, role string) error {
-	// A tester describes someone's job on the project; only members can have one
-	if _, err := s.queries.GetActiveProjectMember(ctx, dbsqlc.GetActiveProjectMemberParams{
+	// A tester describes someone's job on the project; only people with access
+	// to it (organization members and collaborators) can have one
+	hasAccess, err := s.queries.HasProjectAccessGrant(ctx, dbsqlc.HasProjectAccessGrantParams{
 		ProjectID: int32(projectID),
 		UserID:    int32(userID),
-	}); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return ruleError("user %d must be a member of the project before they can be added as a tester", userID)
-		}
+	})
+	if err != nil {
 		return err
 	}
-	_, err := s.queries.AssignTesterToProject(ctx, dbsqlc.AssignTesterToProjectParams{
+	if !hasAccess {
+		return ruleError("user %d must be a member of the project's organization or a collaborator before they can be added as a tester", userID)
+	}
+	_, err = s.queries.AssignTesterToProject(ctx, dbsqlc.AssignTesterToProjectParams{
 		ProjectID: int32(projectID),
 		UserID:    int32(userID),
 		Role:      role,
