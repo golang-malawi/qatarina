@@ -988,13 +988,20 @@ Tokens expire after the period set by `auth.jwt_expiry_timeout` on the server. W
 Tools marked *read* only look at data. The others change it, and are recorded
 as done by the user the server runs as.
 
+Tools follow project access control, just like the web app. Private projects
+are invisible to anyone who is not a member: they are left out of lists and
+searches, and naming one gives the same "not found" error as a project that
+does not exist. Read tools need view access to the project. The other tools
+need the editor or admin role on the project of everything they are given.
+Super admins can use every tool on every project.
+
 ### Users and projects
 
 | Tool | | What it does |
 | --- | --- | --- |
 | `whoami` | read | Returns the profile of the user the server runs as. |
 | `list_users` | read | Lists all users on the platform. |
-| `list_projects` | read | Lists all projects. |
+| `list_projects` | read | Lists the projects you can see. |
 | `get_project` | read | Returns a project with a summary of its test cases and results. |
 | `search_projects` | read | Finds projects by title, code or description. |
 | `list_project_testers` | read | Lists the testers assigned to a project, with their roles. |

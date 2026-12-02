@@ -86,7 +86,23 @@ func (s *Server) listMyInbox(ctx context.Context, req mcp.CallToolRequest) (*mcp
 		Search:        strings.TrimSpace(req.GetString("search", "")),
 	}
 	if projectID > 0 {
+		if errResult := s.authorizeProject(ctx, projectID, services.PermissionView); errResult != nil {
+			return errResult, nil
+		}
 		params.Projects = []int32{int32(projectID)}
+	} else {
+		// Assignments outlive access, so only list those in projects the caller
+		// can still see
+		filter, errResult := s.visibleProjects(ctx)
+		if errResult != nil {
+			return errResult, nil
+		}
+		if !filter.All {
+			params.Projects = filter.IDList()
+			if len(params.Projects) == 0 {
+				return jsonResult(inboxListResponse{TestCases: []schema.AssignedTestCase{}, Page: pageNum, PageSize: pageSize})
+			}
+		}
 	}
 
 	testCases, total, err := s.testCaseService.FindAllAssignedToUser(ctx, params)
@@ -124,6 +140,12 @@ func (s *Server) getInboxTestCase(ctx context.Context, req mcp.CallToolRequest) 
 	}
 
 	testCase, err := s.testCaseService.FindAssignedToUserByID(ctx, identity.UserID, testCaseID, testPlanID)
+	if err == nil {
+		// Assignments outlive access: someone removed from a private project
+		// keeps their assignments but must no longer see its test cases
+		_, err = s.accessService.Authorize(ctx, identity.UserID, testCase.ProjectID, services.PermissionView)
+		s.logAccessFailure(err)
+	}
 	if err != nil {
 		if errors.Is(err, services.ErrNotFound) {
 			if testPlanID > 0 {

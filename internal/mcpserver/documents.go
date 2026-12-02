@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/golang-malawi/qatarina/internal/schema"
+	"github.com/golang-malawi/qatarina/internal/services"
 	"github.com/mark3labs/mcp-go/mcp"
 )
 
@@ -67,7 +68,7 @@ func (s *Server) projectSearchDocuments(ctx context.Context, req mcp.CallToolReq
 }
 
 func (s *Server) loadDocuments(ctx context.Context, projectID int64) ([]schema.ProjectDocumentResponseItem, *mcp.CallToolResult) {
-	if _, errResult := s.loadProject(ctx, projectID); errResult != nil {
+	if errResult := s.authorizeProject(ctx, projectID, services.PermissionView); errResult != nil {
 		return nil, errResult
 	}
 	documents, err := s.documentService.FindAllByProjectID(ctx, projectID)

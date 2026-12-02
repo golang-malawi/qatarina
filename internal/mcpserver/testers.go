@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/golang-malawi/qatarina/internal/schema"
+	"github.com/golang-malawi/qatarina/internal/services"
 	"github.com/mark3labs/mcp-go/mcp"
 )
 
@@ -12,7 +13,7 @@ func (s *Server) listProjectTesters(ctx context.Context, req mcp.CallToolRequest
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
-	if _, errResult := s.loadProject(ctx, int64(projectID)); errResult != nil {
+	if errResult := s.authorizeProject(ctx, int64(projectID), services.PermissionView); errResult != nil {
 		return errResult, nil
 	}
 

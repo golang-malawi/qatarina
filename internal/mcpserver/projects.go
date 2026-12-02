@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/golang-malawi/qatarina/internal/database/dbsqlc"
 	"github.com/golang-malawi/qatarina/internal/schema"
 	"github.com/golang-malawi/qatarina/internal/services"
 	"github.com/mark3labs/mcp-go/mcp"
@@ -28,9 +29,9 @@ func searchProjectsTool() mcp.Tool {
 }
 
 func (s *Server) listProjects(ctx context.Context, _ mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	projects, err := s.projectService.FindAll(ctx)
-	if err != nil {
-		return mcp.NewToolResultError(err.Error()), nil
+	projects, errResult := s.findVisibleProjects(ctx)
+	if errResult != nil {
+		return errResult, nil
 	}
 	return jsonResult(schema.ProjectListResponse{Projects: schema.NewProjectResponseList(projects)})
 }
@@ -45,7 +46,7 @@ func (s *Server) getProject(ctx context.Context, req mcp.CallToolRequest) (*mcp.
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
-	project, errResult := s.loadProject(ctx, projectID)
+	project, errResult := s.loadProject(ctx, projectID, services.PermissionView)
 	if errResult != nil {
 		return errResult, nil
 	}
@@ -64,9 +65,9 @@ func (s *Server) searchProjects(ctx context.Context, req mcp.CallToolRequest) (*
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
-	projects, err := s.projectService.FindAll(ctx)
-	if err != nil {
-		return mcp.NewToolResultError(err.Error()), nil
+	projects, errResult := s.findVisibleProjects(ctx)
+	if errResult != nil {
+		return errResult, nil
 	}
 	matches := []schema.ProjectResponse{}
 	for _, project := range schema.NewProjectResponseList(projects) {
@@ -82,7 +83,7 @@ func (s *Server) listProjectTestCases(ctx context.Context, req mcp.CallToolReque
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
-	if _, errResult := s.loadProject(ctx, int64(projectID)); errResult != nil {
+	if errResult := s.authorizeProject(ctx, int64(projectID), services.PermissionView); errResult != nil {
 		return errResult, nil
 	}
 
@@ -103,4 +104,17 @@ func (s *Server) listProjectTestCases(ctx context.Context, req mcp.CallToolReque
 			PageSize: params.PageSize,
 		},
 	})
+}
+
+// findVisibleProjects lists the projects the caller can see.
+func (s *Server) findVisibleProjects(ctx context.Context) ([]dbsqlc.Project, *mcp.CallToolResult) {
+	filter, errResult := s.visibleProjects(ctx)
+	if errResult != nil {
+		return nil, errResult
+	}
+	projects, err := s.projectService.FindAll(ctx)
+	if err != nil {
+		return nil, mcp.NewToolResultError(err.Error())
+	}
+	return onlyVisible(projects, filter, func(p dbsqlc.Project) int64 { return int64(p.ID) }), nil
 }
