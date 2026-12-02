@@ -11,7 +11,8 @@ import {
 } from "@chakra-ui/react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { LuPencil, LuTrash } from "react-icons/lu";
-import { useProjectTestersQuery, useDeleteTesterMutation } from "@/services/TesterService";
+import { useProjectTestersQuery, useRemoveProjectTesterMutation } from "@/services/TesterService";
+import { useProjectAccess } from "@/hooks/useProjectAccess";
 import { toaster } from "@/components/ui/toaster";
 import { useTranslation } from "react-i18next";
 
@@ -32,7 +33,8 @@ function ProjectTestersPage() {
   const projectID = Number(projectId);
   const navigate = useNavigate();
   const { data, isPending, isError, error, refetch } = useProjectTestersQuery(projectID);
-  const deleteMutation = useDeleteTesterMutation();
+  const deleteMutation = useRemoveProjectTesterMutation();
+  const access = useProjectAccess(projectId);
 
   if (isPending) {
     return (
@@ -62,7 +64,7 @@ function ProjectTestersPage() {
     if (!window.confirm(t("testers.actions.remove_confirm"))) return;
     try {
       await deleteMutation.mutateAsync({
-        params: { path: { testerID: id } },
+        params: { path: { projectID, userID: Number(id) } },
       });
       toaster.success({ title: t("testers.actions.remove_success") });
       refetch();
@@ -86,17 +88,19 @@ function ProjectTestersPage() {
         <Heading size="lg" color="fg.heading">
           {t("testers.project_title")}
         </Heading>
-        <Button
-          colorPalette="brand"
-          onClick={() =>
-            navigate({
-              to: "/projects/$projectId/testers/new",
-              params: { projectId },
-            })
-          }
-        >
-          + {t("testers.add_button")}
-        </Button>
+        {access.canEdit && (
+          <Button
+            colorPalette="brand"
+            onClick={() =>
+              navigate({
+                to: "/projects/$projectId/testers/new",
+                params: { projectId },
+              })
+            }
+          >
+            + {t("testers.add_button")}
+          </Button>
+        )}
       </Flex>
 
       {/* Total Testers */}
@@ -125,20 +129,24 @@ function ProjectTestersPage() {
                 <Table.Cell>{tester.role}</Table.Cell>
                 <Table.Cell>
                   <Flex gap={2}>
-                    <IconButton
-                      aria-label={t("testers.actions.edit")}
-                      onClick={() => handleEdit(tester.id)}
-                      colorPalette="info"
-                      size="sm"
-                      children={<LuPencil />}
-                    />
-                    <IconButton
-                      aria-label={t("testers.actions.delete")}
-                      onClick={() => handleDelete(tester.id)}
-                      colorPalette="danger"
-                      size="sm"
-                      children={<LuTrash />}
-                    />
+                    {access.canEdit && (
+                      <IconButton
+                        aria-label={t("testers.actions.edit")}
+                        onClick={() => handleEdit(tester.id)}
+                        colorPalette="info"
+                        size="sm"
+                        children={<LuPencil />}
+                      />
+                    )}
+                    {access.canAdmin && (
+                      <IconButton
+                        aria-label={t("testers.actions.delete")}
+                        onClick={() => handleDelete(tester.id)}
+                        colorPalette="danger"
+                        size="sm"
+                        children={<LuTrash />}
+                      />
+                    )}
                   </Flex>
                 </Table.Cell>
               </Table.Row>

@@ -15,6 +15,10 @@ import ErrorAlert from "@/components/ui/error-alert";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { toaster } from "@/components/ui/toaster";
 import { useTranslation } from "react-i18next";
+import { useState } from "react";
+import { useUserOwnedProjectsQuery } from "@/services/ProjectAccessService";
+import { OwnedProjectsDecisions } from "@/components/users/OwnedProjectsDecisions";
+import { OwnedProjectDecision, ownedProjectsReady } from "@/components/users/owned-projects";
 
 export const Route = createFileRoute("/workspace/users/view/$userID")({
   component: ViewUserProfile,
@@ -35,10 +39,20 @@ function ViewUserProfile() {
   const canEditUser = isOwnProfile || loggedInUserProfile?.is_super_admin === true;
   const canDeactivate = isOwnProfile || loggedInUserProfile?.is_super_admin === true;
 
+  // Projects the user owns must be handed over or settled first
+  const { data: ownedData, refetch: refetchOwned } = useUserOwnedProjectsQuery(Number(userID), {
+    enabled: canDeactivate && Number(userID) > 0,
+  });
+  const ownedProjects = ownedData?.projects ?? [];
+  const [decisions, setDecisions] = useState<Record<number, OwnedProjectDecision>>({});
+  const deletionReady = ownedProjectsReady(ownedProjects, isOwnProfile, decisions);
+
   const handleDeactivate = async () => {
     try {
       // openapi-fetch does not throw on 4xx/5xx; it returns { error } instead.
-      const { error: deactivateError } = await deleteUserByID(userID);
+      const { error: deactivateError } = await deleteUserByID(userID, {
+        projects: Object.values(decisions),
+      });
       if (deactivateError) {
         toaster.error({
           title: t("users.view.deactivate_failed"),
@@ -156,7 +170,19 @@ function ViewUserProfile() {
               confirmLabel={t("users.view.deactivate_button")}
               cancelLabel={t("common.cancel")}
               onConfirm={handleDeactivate}
-            />
+              onOpen={() => {
+                setDecisions({});
+                refetchOwned();
+              }}
+              confirmDisabled={!deletionReady}
+            >
+              <OwnedProjectsDecisions
+                projects={ownedProjects}
+                selfDeletion={isOwnProfile}
+                decisions={decisions}
+                onChange={setDecisions}
+              />
+            </ConfirmDialog>
           )}
         </Stack>
       </Flex>

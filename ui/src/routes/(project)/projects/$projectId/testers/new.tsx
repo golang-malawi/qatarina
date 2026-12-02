@@ -1,7 +1,7 @@
 import { Box, Heading, Spinner, Text } from "@chakra-ui/react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useAssignTestersMutation } from "@/services/TesterService";
-import { useUsersQuery } from "@/services/UserService";
+import { useProjectMembersQuery } from "@/services/ProjectAccessService";
 import { DynamicForm, FieldConfig } from "@/components/form";
 import { toaster } from "@/components/ui/toaster";
 import { useState } from "react";
@@ -22,15 +22,16 @@ function AddTesterPage() {
   const navigate = useNavigate();
   const [submitting, setSubmitting] = useState(false);
 
-  const { data: usersData, isPending, isError } = useUsersQuery();
+  // Only project members can be testers; add people on the Members page first
+  const { data: membersData, isPending, isError } = useProjectMembersQuery(projectID);
 
   if (isPending) return <Spinner size="lg" color="brand.solid" />;
   if (isError) return <Text color="fg.error">{t("testers.error.load_users")}</Text>;
 
-  const users = usersData?.users ?? [];
-  const userOptions = users.map((u: any) => ({
-    label: u.displayName,
-    value: String(u.id),
+  const members = membersData?.members ?? [];
+  const userOptions = members.map((m) => ({
+    label: `${m.display_name || m.email} (${t(`members.roles.${m.role}`)})`,
+    value: String(m.user_id),
   }));
 
   const schema = z.object({
@@ -99,6 +100,9 @@ function AddTesterPage() {
       <Heading size="lg" mb={4} color="fg.heading">
         {t("testers.new.title")}
       </Heading>
+      <Text mb={4} color="fg.muted">
+        {t("testers.new.members_only")}
+      </Text>
       <DynamicForm
         schema={schema}
         fields={fields}

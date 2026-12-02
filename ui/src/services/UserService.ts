@@ -35,8 +35,11 @@ export function useInviteUserMutation(email: string) {
   return apiClient.request("post", `/v1/users/invite/{email}`, { params: { path: { email: email }}, body: {} });
 }
 
-export function deleteUserByID(userID: string) {
-  return apiClient.request("delete", `/v1/users/{userID}`,  { params: { path: { userID } } });
+export function deleteUserByID(
+  userID: string,
+  body: components["schemas"]["schema.DeleteUserRequest"] = {},
+) {
+  return apiClient.request("delete", `/v1/users/{userID}`, { params: { path: { userID } }, body });
 }
 
 export type ResetPasswordRequest =
