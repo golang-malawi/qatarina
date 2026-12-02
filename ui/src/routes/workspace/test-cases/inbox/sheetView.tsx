@@ -2,20 +2,14 @@ import React, { useState, useRef, useCallback, useMemo, useEffect } from "react"
 import {
   Box,
   Flex,
-  Heading,
   Button,
   Table,
   Textarea,
   Text,
   Badge,
   Spinner,
-  Wrap,
-  WrapItem,
-  Separator,
   Input,
 } from "@chakra-ui/react";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
 import { components } from "@/lib/api/v1";
 import {
   queryOptions,
@@ -39,6 +33,7 @@ import { toaster } from "@/components/ui/toaster";
 import { useAuth } from "@/hooks/isLoggedIn";
 import { apiClient } from "@/lib/api/query";
 import { MarkdownChecklist } from "@/components/MarkdownChecklist";
+import { TestCaseDetailsDrawer } from "@/components/TestCaseDetailsDrawer";
 import {
   applyChecklistState,
   readChecklistState,
@@ -625,197 +620,18 @@ export function SheetView({
 
       {/* Drawer for details */}
       {selectedTestCaseForDetails && (
-        <Box
-          position="fixed"
-          top={0}
-          left={0}
-          w="100vw"
-          h="100vh"
-          zIndex={1000}
-          display="flex"
-          justifyContent="flex-end"
-          bg="blackAlpha.500"
-          onClick={() => setSelectedTestCaseForDetails(null)}
-        >
-          <Box
-            w="480px"
-            bg="bg.panel"
-            color="fg"
-            borderLeft="1px solid"
-            borderColor="border"
-            h="full"
-            p={6}
-            boxShadow="xl"
-            overflowY="auto"
-            onClick={(e: React.MouseEvent) => e.stopPropagation()}
-            display="flex"
-            flexDirection="column"
-            gap={4}
-          >
-            <Flex justify="space-between" align="center">
-              <Heading size="sm">{t("test_cases.sheet_view.details_title", "Test Case Details")}</Heading>
-              <Button
-                size="xs"
-                variant="ghost"
-                onClick={() => setSelectedTestCaseForDetails(null)}
-              >
-                ✕
-              </Button>
-            </Flex>
-
-            {/* Code & Title Header */}
-            <Box>
-              <Flex align="center" gap={2} mb={1}>
-                {selectedTestCaseForDetails.code && (
-                  <Badge variant="outline" colorPalette="gray" size="sm">
-                    {selectedTestCaseForDetails.code}
-                  </Badge>
-                )}
-                {(selectedTestCaseForDetails as any).kind && (
-                  <Badge variant="solid" colorPalette="purple" size="sm">
-                    {(selectedTestCaseForDetails as any).kind}
-                  </Badge>
-                )}
-              </Flex>
-              <Text fontWeight="semibold" fontSize="md" color="fg.heading">
-                {selectedTestCaseForDetails.title}
-              </Text>
-            </Box>
-
-            <Separator />
-
-            {/* Metadata Properties Grid */}
-            <Box display="grid" gridTemplateColumns="1fr 1fr" gap={3}>
-              <Box>
-                <Text fontWeight="bold" fontSize="xs" color="fg.muted">
-                  {t("test_cases.column.project", "PROJECT").toUpperCase()}
-                </Text>
-                <Text fontSize="sm" color="fg">
-                  {projectMap[selectedTestCaseForDetails.project_id ?? -1] ?? t("common.unknown", "Unknown")}
-                </Text>
-              </Box>
-
-              <Box>
-                <Text fontWeight="bold" fontSize="xs" color="fg.muted">
-                  {t("test_cases.column.environment", "ENVIRONMENT").toUpperCase()}
-                </Text>
-                <Text fontSize="sm" color="fg">
-                  {selectedTestCaseForDetails.environment_id && environmentMap[selectedTestCaseForDetails.environment_id]
-                    ? environmentMap[selectedTestCaseForDetails.environment_id]
-                    : t("test_cases.sheet_view.not_specified", "Not specified")}
-                </Text>
-              </Box>
-
-              {(selectedTestCaseForDetails as any).status && (
-                <Box>
-                  <Text fontWeight="bold" fontSize="xs" color="fg.muted">
-                    {t("test_cases.column.status", "STATUS").toUpperCase()}
-                  </Text>
-                  <Badge variant="subtle" colorPalette="blue" size="xs">
-                    {(selectedTestCaseForDetails as any).status}
-                  </Badge>
-                </Box>
-              )}
-
-              {(selectedTestCaseForDetails as any).priority && (
-                <Box>
-                  <Text fontWeight="bold" fontSize="xs" color="fg.muted">
-                    {t("test_cases.column.priority", "PRIORITY").toUpperCase()}
-                  </Text>
-                  <Badge variant="subtle" colorPalette="orange" size="xs">
-                    {(selectedTestCaseForDetails as any).priority}
-                  </Badge>
-                </Box>
-              )}
-            </Box>
-
-            {/* Tags */}
-            {((selectedTestCaseForDetails as any).tags?.length ?? 0) > 0 && (
-              <Box>
-                <Text fontWeight="bold" fontSize="xs" color="fg.muted" mb={1}>
-                  {t("test_cases.details.tags", "TAGS")}
-                </Text>
-                <Wrap gap={1}>
-                  {(selectedTestCaseForDetails as any).tags.map((tag: string, idx: number) => (
-                    <WrapItem key={idx}>
-                      <Badge variant="subtle" colorPalette="teal" size="xs">
-                        {tag}
-                      </Badge>
-                    </WrapItem>
-                  ))}
-                </Wrap>
-              </Box>
-            )}
-
-            <Separator />
-
-            {/* Preconditions with Markdown Support */}
-            {selectedTestCaseForDetails.preconditions && (
-              <Box>
-                <Text fontWeight="bold" fontSize="xs" color="fg.muted" mb={1}>
-                  {t("test_cases.details.preconditions", "PRECONDITIONS")}
-                </Text>
-                <Box color="fg" fontSize="sm">
-                  <SharedChecklist
-                    storageKey={preconditionsChecklistKey(
-                      currentUser?.user_id,
-                      selectedTestCaseForDetails.id ?? "",
-                    )}
-                    markdown={selectedTestCaseForDetails.preconditions}
-                    readOnly={isLocked(selectedTestCaseForDetails)}
-                    itemLabel="preconditions"
-                  />
-                </Box>
-              </Box>
-            )}
-
-            {/* Description & Steps with Markdown Support */}
-            <Box flex="1">
-              <Text fontWeight="bold" fontSize="xs" color="fg.muted" mb={1}>
-                {t("test_cases.sheet_view.description_and_steps", "DESCRIPTION & STEPS")}
-              </Text>
-              {selectedTestCaseForDetails.description ? (
-                <Box color="fg" fontSize="sm">
-                  <SharedChecklist
-                    storageKey={descriptionChecklistKey(
-                      currentUser?.user_id,
-                      selectedTestCaseForDetails.id ?? "",
-                    )}
-                    markdown={selectedTestCaseForDetails.description}
-                    readOnly={isLocked(selectedTestCaseForDetails)}
-                  />
-                </Box>
-              ) : (
-                <Text fontSize="sm" color="fg.muted">
-                  {t("test_cases.sheet_view.no_steps", "No detailed steps provided.")}
-                </Text>
-              )}
-            </Box>
-
-            {/* Expected Result with Markdown Support */}
-            {(selectedTestCaseForDetails as any).expected_result && (
-              <Box>
-                <Text fontWeight="bold" fontSize="xs" color="fg.muted" mb={1}>
-                  {t("test_cases.details.expected_result", "EXPECTED RESULT")}
-                </Text>
-                <Box color="fg" fontSize="sm">
-                  <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                    {(selectedTestCaseForDetails as any).expected_result}
-                  </ReactMarkdown>
-                </Box>
-              </Box>
-            )}
-
-            <Button
-              size="sm"
-              variant="outline"
-              mt="auto"
-              onClick={() => setSelectedTestCaseForDetails(null)}
-            >
-              {t("test_cases.sheet_view.close", "Close")}
-            </Button>
-          </Box>
-        </Box>
+        <TestCaseDetailsDrawer
+          testCase={selectedTestCaseForDetails}
+          projectName={projectMap[selectedTestCaseForDetails.project_id ?? -1]}
+          environmentName={
+            selectedTestCaseForDetails.environment_id
+              ? environmentMap[selectedTestCaseForDetails.environment_id]
+              : undefined
+          }
+          checklistUserId={currentUser?.user_id}
+          readOnly={isLocked(selectedTestCaseForDetails)}
+          onClose={() => setSelectedTestCaseForDetails(null)}
+        />
       )}
     </Box>
   );

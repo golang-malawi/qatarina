@@ -1,0 +1,317 @@
+import React from "react";
+import {
+  Badge,
+  Box,
+  Button,
+  Flex,
+  Heading,
+  Separator,
+  Spinner,
+  Text,
+  Wrap,
+  WrapItem,
+} from "@chakra-ui/react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import { useTranslation } from "react-i18next";
+import { MarkdownChecklist } from "@/components/MarkdownChecklist";
+import { useChecklistState } from "@/lib/markdown-checklist";
+import {
+  descriptionChecklistKey,
+  preconditionsChecklistKey,
+} from "@/lib/preconditions-checklist";
+
+// The fields the drawer shows. Inbox rows and plain test cases both fit this shape.
+export type TestCaseDetails = {
+  id?: string;
+  code?: string;
+  title?: string;
+  kind?: string;
+  status?: string;
+  priority?: string;
+  tags?: string[];
+  preconditions?: string;
+  description?: string;
+  expected_result?: string;
+};
+
+interface TestCaseDetailsDrawerProps {
+  testCase?: TestCaseDetails | null;
+  projectName?: string;
+  environmentName?: string;
+  onClose: () => void;
+  isLoading?: boolean;
+  isError?: boolean;
+  // With a user id the checklists can be ticked, and the ticks are shared with the
+  // inbox test case view. Without one they are read only.
+  checklistUserId?: number;
+  readOnly?: boolean;
+}
+
+// Tickable markdown checklist whose ticks are shared with the inbox test case view
+function SharedChecklist({
+  storageKey,
+  markdown,
+  readOnly,
+  itemLabel,
+}: {
+  storageKey: string;
+  markdown: string;
+  readOnly?: boolean;
+  itemLabel?: string;
+}) {
+  const checklist = useChecklistState(storageKey, markdown);
+  return (
+    <MarkdownChecklist
+      markdown={markdown}
+      checked={checklist.checked}
+      onToggle={readOnly ? undefined : checklist.toggle}
+      onReset={checklist.reset}
+      itemLabel={itemLabel}
+    />
+  );
+}
+
+function Checklist({
+  markdown,
+  storageKey,
+  readOnly,
+  itemLabel,
+}: {
+  markdown: string;
+  storageKey?: string;
+  readOnly?: boolean;
+  itemLabel?: string;
+}) {
+  if (!storageKey) {
+    return <MarkdownChecklist markdown={markdown} itemLabel={itemLabel} />;
+  }
+  return (
+    <SharedChecklist
+      storageKey={storageKey}
+      markdown={markdown}
+      readOnly={readOnly}
+      itemLabel={itemLabel}
+    />
+  );
+}
+
+function FieldLabel({ children }: { children: React.ReactNode }) {
+  return (
+    <Text fontWeight="bold" fontSize="xs" color="fg.muted" mb={1}>
+      {children}
+    </Text>
+  );
+}
+
+// Side drawer with a test case's description, steps, preconditions and expected result
+export function TestCaseDetailsDrawer({
+  testCase,
+  projectName,
+  environmentName,
+  onClose,
+  isLoading = false,
+  isError = false,
+  checklistUserId,
+  readOnly = false,
+}: TestCaseDetailsDrawerProps) {
+  const { t } = useTranslation();
+  const canShareTicks = checklistUserId !== undefined && Boolean(testCase?.id);
+
+  return (
+    <Box
+      position="fixed"
+      top={0}
+      left={0}
+      w="100vw"
+      h="100vh"
+      zIndex={1000}
+      display="flex"
+      justifyContent="flex-end"
+      bg="blackAlpha.500"
+      onClick={onClose}
+    >
+      <Box
+        w={{ base: "100vw", md: "480px" }}
+        bg="bg.panel"
+        color="fg"
+        borderLeft="1px solid"
+        borderColor="border"
+        h="full"
+        p={6}
+        boxShadow="xl"
+        overflowY="auto"
+        onClick={(e: React.MouseEvent) => e.stopPropagation()}
+        display="flex"
+        flexDirection="column"
+        gap={4}
+      >
+        <Flex justify="space-between" align="center">
+          <Heading size="sm">
+            {t("test_cases.sheet_view.details_title", "Test Case Details")}
+          </Heading>
+          <Button size="xs" variant="ghost" onClick={onClose}>
+            ✕
+          </Button>
+        </Flex>
+
+        {isLoading ? (
+          <Flex justify="center" py={8}>
+            <Spinner />
+          </Flex>
+        ) : isError || !testCase ? (
+          <Text fontSize="sm" color="fg.muted">
+            {t("test_cases.details.load_error", "Could not load the test case details.")}
+          </Text>
+        ) : (
+          <>
+            {/* Code & Title Header */}
+            <Box>
+              <Flex align="center" gap={2} mb={1}>
+                {testCase.code && (
+                  <Badge variant="outline" colorPalette="gray" size="sm">
+                    {testCase.code}
+                  </Badge>
+                )}
+                {testCase.kind && (
+                  <Badge variant="solid" colorPalette="purple" size="sm">
+                    {testCase.kind}
+                  </Badge>
+                )}
+              </Flex>
+              <Text fontWeight="semibold" fontSize="md" color="fg.heading">
+                {testCase.title}
+              </Text>
+            </Box>
+
+            <Separator />
+
+            {/* Metadata Properties Grid */}
+            <Box display="grid" gridTemplateColumns="1fr 1fr" gap={3}>
+              <Box>
+                <Text fontWeight="bold" fontSize="xs" color="fg.muted">
+                  {t("test_cases.column.project", "PROJECT").toUpperCase()}
+                </Text>
+                <Text fontSize="sm" color="fg">
+                  {projectName ?? t("common.unknown", "Unknown")}
+                </Text>
+              </Box>
+
+              <Box>
+                <Text fontWeight="bold" fontSize="xs" color="fg.muted">
+                  {t("test_cases.column.environment", "ENVIRONMENT").toUpperCase()}
+                </Text>
+                <Text fontSize="sm" color="fg">
+                  {environmentName ?? t("test_cases.sheet_view.not_specified", "Not specified")}
+                </Text>
+              </Box>
+
+              {testCase.status && (
+                <Box>
+                  <Text fontWeight="bold" fontSize="xs" color="fg.muted">
+                    {t("test_cases.column.status", "STATUS").toUpperCase()}
+                  </Text>
+                  <Badge variant="subtle" colorPalette="blue" size="xs">
+                    {testCase.status}
+                  </Badge>
+                </Box>
+              )}
+
+              {testCase.priority && (
+                <Box>
+                  <Text fontWeight="bold" fontSize="xs" color="fg.muted">
+                    {t("test_cases.column.priority", "PRIORITY").toUpperCase()}
+                  </Text>
+                  <Badge variant="subtle" colorPalette="orange" size="xs">
+                    {testCase.priority}
+                  </Badge>
+                </Box>
+              )}
+            </Box>
+
+            {/* Tags */}
+            {(testCase.tags?.length ?? 0) > 0 && (
+              <Box>
+                <FieldLabel>{t("test_cases.details.tags", "TAGS")}</FieldLabel>
+                <Wrap gap={1}>
+                  {testCase.tags!.map((tag, idx) => (
+                    <WrapItem key={idx}>
+                      <Badge variant="subtle" colorPalette="teal" size="xs">
+                        {tag}
+                      </Badge>
+                    </WrapItem>
+                  ))}
+                </Wrap>
+              </Box>
+            )}
+
+            <Separator />
+
+            {/* Preconditions with Markdown Support */}
+            {testCase.preconditions && (
+              <Box>
+                <FieldLabel>
+                  {t("test_cases.details.preconditions", "PRECONDITIONS")}
+                </FieldLabel>
+                <Box color="fg" fontSize="sm">
+                  <Checklist
+                    markdown={testCase.preconditions}
+                    storageKey={
+                      canShareTicks
+                        ? preconditionsChecklistKey(checklistUserId, testCase.id!)
+                        : undefined
+                    }
+                    readOnly={readOnly}
+                    itemLabel="preconditions"
+                  />
+                </Box>
+              </Box>
+            )}
+
+            {/* Description & Steps with Markdown Support */}
+            <Box flex="1">
+              <FieldLabel>
+                {t("test_cases.sheet_view.description_and_steps", "DESCRIPTION & STEPS")}
+              </FieldLabel>
+              {testCase.description ? (
+                <Box color="fg" fontSize="sm">
+                  <Checklist
+                    markdown={testCase.description}
+                    storageKey={
+                      canShareTicks
+                        ? descriptionChecklistKey(checklistUserId, testCase.id!)
+                        : undefined
+                    }
+                    readOnly={readOnly}
+                  />
+                </Box>
+              ) : (
+                <Text fontSize="sm" color="fg.muted">
+                  {t("test_cases.sheet_view.no_steps", "No detailed steps provided.")}
+                </Text>
+              )}
+            </Box>
+
+            {/* Expected Result with Markdown Support */}
+            {testCase.expected_result && (
+              <Box>
+                <FieldLabel>
+                  {t("test_cases.details.expected_result", "EXPECTED RESULT")}
+                </FieldLabel>
+                <Box color="fg" fontSize="sm">
+                  <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                    {testCase.expected_result}
+                  </ReactMarkdown>
+                </Box>
+              </Box>
+            )}
+          </>
+        )}
+
+        <Button size="sm" variant="outline" mt="auto" onClick={onClose}>
+          {t("test_cases.sheet_view.close", "Close")}
+        </Button>
+      </Box>
+    </Box>
+  );
+}
