@@ -13,14 +13,16 @@ import (
 
 // Deleting an account must leave every project and organization with someone
 // who can manage it:
-//   - A team organization where the user is the only owner: deleting your own
-//     account is blocked while it has other members, until another member is
+//   - An organization where the user is the only owner and there are other
+//     members (a team, or their personal organization once they added
+//     people): deleting your own account is blocked until another member is
 //     made an owner. A super admin deleting someone else picks the new owner
-//     from its members, or becomes the owner when there are none.
-//   - Projects in the user's personal organization: deleting your own account
-//     is blocked while one has collaborators; the others are kept as inactive
-//     projects, or deleted if asked. A super admin deleting someone else keeps
-//     them all and becomes the personal organization's owner.
+//     from its members, or becomes the owner of a team with nobody else.
+//   - Projects in the user's personal organization while nobody else is in
+//     it: deleting your own account is blocked while one has collaborators;
+//     the others are kept as inactive projects, or deleted if asked. A super
+//     admin deleting someone else keeps them all and becomes the personal
+//     organization's owner.
 //
 // Memberships and collaborations end but are kept for history.
 
@@ -128,6 +130,12 @@ func (s *accessServiceImpl) DeleteUser(ctx context.Context, actorID, userID int6
 			}
 		}
 
+		// A personal organization with other members was settled with the
+		// organizations above
+		handled := map[int32]bool{}
+		for _, o := range check.Orgs {
+			handled[o.OrgID] = true
+		}
 		if len(check.PersonalProjects) > 0 {
 			personalOrgID, err := q.GetPersonalOrgID(ctx, int32(userID))
 			if err != nil {
@@ -151,7 +159,7 @@ func (s *accessServiceImpl) DeleteUser(ctx context.Context, actorID, userID int6
 					return fmt.Errorf("failed to archive project %d: %w", p.ProjectID, err)
 				}
 			}
-			if !selfDeletion {
+			if !selfDeletion && !handled[personalOrgID] {
 				// The projects outlive the person: the super admin looks after them
 				if err := makeOwner(ctx, q, int64(personalOrgID), actorID, actorID, reason); err != nil {
 					return err

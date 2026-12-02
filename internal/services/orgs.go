@@ -25,7 +25,9 @@ type OrgService interface {
 	// ListForUser lists the organizations a user belongs to; super admins get every one.
 	ListForUser(ctx context.Context, userID int64) ([]schema.Org, error)
 	Update(ctx context.Context, actor *OrgAccess, req schema.UpdateOrgRequest) error
-	// DeleteOrg deletes an organization that has no projects. Personal ones can't be deleted.
+	// DeleteOrg deletes an organization that has no projects. A personal
+	// organization works like any other, but it can't be deleted: it is where
+	// its user's projects go by default.
 	DeleteOrg(ctx context.Context, actor *OrgAccess) error
 	ListProjects(ctx context.Context, orgID int64) ([]dbsqlc.Project, error)
 
@@ -209,9 +211,6 @@ func (o *orgServiceImpl) AddMember(ctx context.Context, actor *OrgAccess, userID
 	if !actor.Has(PermOrgManageMembers) {
 		return ErrForbidden
 	}
-	if actor.IsPersonal {
-		return ruleError("a personal organization has only its owner; add collaborators to its projects or move them to a team organization")
-	}
 	active, err := o.queries.IsUserActive(ctx, int32(userID))
 	if err != nil {
 		return fmt.Errorf("failed to check user: %w", err)
@@ -286,9 +285,6 @@ func (o *orgServiceImpl) RemoveMember(ctx context.Context, actor *OrgAccess, use
 	// Members may always leave; removing someone else takes org.manage_members
 	if !leaving && !actor.Has(PermOrgManageMembers) {
 		return ErrForbidden
-	}
-	if actor.IsPersonal {
-		return ruleError("the owner of a personal organization can't leave it")
 	}
 	return o.tx(ctx, func(q *dbsqlc.Queries) error {
 		member, err := q.GetActiveOrgMember(ctx, dbsqlc.GetActiveOrgMemberParams{OrgID: int32(actor.OrgID), UserID: int32(userID)})

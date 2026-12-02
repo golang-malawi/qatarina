@@ -224,13 +224,32 @@ func TestTeamOrgRoles(t *testing.T) {
 	}); !errors.Is(err, services.ErrForbidden) {
 		t.Errorf("a viewer must not create projects, got %v", err)
 	}
-	// Personal organizations have only their owner
-	personal, err := f.access.EnsurePersonalOrg(context.Background(), owner)
-	if err != nil {
-		t.Fatal(err)
+}
+
+// A personal organization works like a team one: its owner can add members,
+// who then get their role on its projects.
+func TestPersonalOrgWorksLikeATeam(t *testing.T) {
+	f := newAccessFixture(t)
+	owner, member := f.newUser(t), f.newUser(t)
+	projectID := f.newProject(t, owner, 0, false)
+	personal := f.projectAccess(t, owner, projectID).OrgID
+	ctx := context.Background()
+
+	f.addMember(t, owner, personal, member, services.RoleKeyEditor)
+	a := f.projectAccess(t, member, projectID)
+	if a.OrgRole != "Editor" || !a.Has(services.PermTestCaseCreate) {
+		t.Fatalf("a member of a personal organization should work on its projects with their role, got %+v", a)
 	}
-	if err := f.orgs.AddMember(context.Background(), f.orgAccess(t, owner, personal), editor, f.role(t, personal, "editor")); !isRuleError(err) {
-		t.Errorf("adding a member to a personal organization should be refused, got %v", err)
+	// The usual rules apply: the only owner can't leave, a member can
+	if err := f.orgs.RemoveMember(ctx, f.orgAccess(t, owner, personal), owner, ""); !isRuleError(err) {
+		t.Fatalf("the only owner must not leave, got %v", err)
+	}
+	if err := f.orgs.RemoveMember(ctx, f.orgAccess(t, member, personal), member, ""); err != nil {
+		t.Fatalf("a member should be able to leave: %v", err)
+	}
+	// It is still where its user's projects go, so it can't be deleted
+	if err := f.orgs.DeleteOrg(ctx, f.orgAccess(t, owner, personal)); !isRuleError(err) {
+		t.Fatalf("a personal organization must not be deletable, got %v", err)
 	}
 }
 
@@ -438,6 +457,16 @@ func TestDeletingOwnAccount(t *testing.T) {
 		}
 	})
 
+	t.Run("blocked while the only owner of a personal organization with members", func(t *testing.T) {
+		owner, member := f.newUser(t), f.newUser(t)
+		projectID := f.newProject(t, owner, 0, true)
+		personal := f.projectAccess(t, owner, projectID).OrgID
+		f.addMember(t, owner, personal, member, services.RoleKeyEditor)
+		if err := f.access.DeleteUser(ctx, owner, owner, nil); !isRuleError(err) {
+			t.Fatalf("got %v, want a rule error", err)
+		}
+	})
+
 	t.Run("blocked while the only owner of a team with members", func(t *testing.T) {
 		owner, member := f.newUser(t), f.newUser(t)
 		orgID := f.newOrg(t, owner)
@@ -487,5 +516,29 @@ func TestSuperAdminDeletingAnOwner(t *testing.T) {
 	}
 	if a := f.projectAccess(t, superAdmin, personalProject); a.OrgRole != "Owner" {
 		t.Fatalf("the super admin should look after the personal projects, got role %q", a.OrgRole)
+	}
+}
+
+func TestSuperAdminDeletingOwnerOfSharedPersonalOrg(t *testing.T) {
+	f := newAccessFixture(t)
+	owner, member, superAdmin := f.newUser(t), f.newUser(t), f.newSuperAdmin(t)
+	projectID := f.newProject(t, owner, 0, false)
+	personal := f.projectAccess(t, owner, projectID).OrgID
+	f.addMember(t, owner, personal, member, services.RoleKeyEditor)
+	ctx := context.Background()
+
+	if err := f.access.DeleteUser(ctx, superAdmin, owner, nil); !isRuleError(err) {
+		t.Fatalf("a new owner must be chosen for a personal organization with members, got %v", err)
+	}
+	if err := f.access.DeleteUser(ctx, superAdmin, owner, &schema.DeleteUserRequest{
+		Orgs: []schema.OrgDeletionDecision{{OrgID: personal, NewOwnerID: member}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if !f.orgAccess(t, member, personal).IsOwner {
+		t.Fatal("the chosen member should own the organization")
+	}
+	if f.orgAccess(t, superAdmin, personal).IsMember() {
+		t.Fatal("the super admin should not join when a member took over")
 	}
 }

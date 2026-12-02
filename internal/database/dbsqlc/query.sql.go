@@ -4962,7 +4962,10 @@ SELECT o.id, o.name,
 FROM orgs o
 INNER JOIN org_members m ON m.org_id = o.id AND m.user_id = $1 AND m.removed_at IS NULL
 INNER JOIN org_roles r ON r.id = m.role_id AND r.is_owner
-WHERE NOT o.is_personal
+WHERE (NOT o.is_personal OR EXISTS (
+    SELECT 1 FROM org_members pm
+    WHERE pm.org_id = o.id AND pm.user_id <> $1 AND pm.removed_at IS NULL
+  ))
   AND NOT EXISTS (
     SELECT 1 FROM org_members om
     INNER JOIN org_roles orr ON orr.id = om.role_id AND orr.is_owner
@@ -4977,7 +4980,8 @@ type ListOrgsWhereLastOwnerRow struct {
 	OtherMemberCount int64
 }
 
-// Team organizations where the user is the only owner
+// Organizations where the user is the only owner: team ones, and their
+// personal one once it has other members
 func (q *Queries) ListOrgsWhereLastOwner(ctx context.Context, userID int32) ([]ListOrgsWhereLastOwnerRow, error) {
 	rows, err := q.db.QueryContext(ctx, listOrgsWhereLastOwner, userID)
 	if err != nil {

@@ -37,9 +37,9 @@ function useInvalidateOrg() {
 
 /**
  * The organization's members and their roles. A member's role applies to every
- * project of the organization.
+ * project of the organization. Personal organizations work the same way.
  */
-export function OrgMembers({ orgId, isPersonal }: { orgId: string; isPersonal: boolean }) {
+export function OrgMembers({ orgId }: { orgId: string }) {
   const { t } = useTranslation();
   const access = useOrgAccess(orgId);
   const { data, isPending, isError } = useOrgMembersQuery(orgId);
@@ -51,19 +51,13 @@ export function OrgMembers({ orgId, isPersonal }: { orgId: string; isPersonal: b
 
   return (
     <Box mt={4}>
-      {isPersonal ? (
-        <Text fontSize="sm" color="fg.muted" mb={4}>
-          {t("organizations.members.personal")}
-        </Text>
-      ) : (
-        canManage && <AddMember orgId={orgId} roles={roles} members={members} />
-      )}
+      {canManage && <AddMember orgId={orgId} roles={roles} members={members} />}
       {isPending ? (
         <Text color="fg.muted">{t("access.loading")}</Text>
       ) : isError ? (
         <Text color="fg.error">{t("organizations.members.error")}</Text>
       ) : (
-        <MembersTable orgId={orgId} members={members} roles={roles} canManage={canManage && !isPersonal} isPersonal={isPersonal} />
+        <MembersTable orgId={orgId} members={members} roles={roles} canManage={canManage} />
       )}
     </Box>
   );
@@ -113,13 +107,11 @@ function MembersTable({
   members,
   roles,
   canManage,
-  isPersonal,
 }: {
   orgId: string;
   members: OrgMember[];
   roles: OrgRole[];
   canManage: boolean;
-  isPersonal: boolean;
 }) {
   const { t } = useTranslation();
   const { user } = useAuth();
@@ -188,7 +180,7 @@ function MembersTable({
                 )}
               </Table.Cell>
               <Table.Cell>
-                {!isPersonal && (canChange || isSelf) && (
+                {(canChange || isSelf) && (
                   <ConfirmDialog
                     trigger={
                       <Button size="xs" variant="outline" colorPalette="danger">

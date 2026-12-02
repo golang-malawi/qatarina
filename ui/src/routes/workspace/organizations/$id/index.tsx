@@ -109,7 +109,7 @@ function OrgDetailPage() {
           <OrgProjects orgId={id} canCreate={access.can("project.create")} />
         </Tabs.Content>
         <Tabs.Content value="members">
-          <OrgMembers orgId={id} isPersonal={org.is_personal === true} />
+          <OrgMembers orgId={id} />
         </Tabs.Content>
         <Tabs.Content value="roles">
           <OrgRoles orgId={id} />

@@ -2039,13 +2039,17 @@ WHERE o.is_personal AND o.created_by_id = $1
 ORDER BY p.title;
 
 -- name: ListOrgsWhereLastOwner :many
--- Team organizations where the user is the only owner
+-- Organizations where the user is the only owner: team ones, and their
+-- personal one once it has other members
 SELECT o.id, o.name,
   (SELECT COUNT(*) FROM org_members mm WHERE mm.org_id = o.id AND mm.removed_at IS NULL AND mm.user_id <> sqlc.arg(user_id)) AS other_member_count
 FROM orgs o
 INNER JOIN org_members m ON m.org_id = o.id AND m.user_id = sqlc.arg(user_id) AND m.removed_at IS NULL
 INNER JOIN org_roles r ON r.id = m.role_id AND r.is_owner
-WHERE NOT o.is_personal
+WHERE (NOT o.is_personal OR EXISTS (
+    SELECT 1 FROM org_members pm
+    WHERE pm.org_id = o.id AND pm.user_id <> sqlc.arg(user_id) AND pm.removed_at IS NULL
+  ))
   AND NOT EXISTS (
     SELECT 1 FROM org_members om
     INNER JOIN org_roles orr ON orr.id = om.role_id AND orr.is_owner
