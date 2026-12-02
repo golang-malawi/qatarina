@@ -26,6 +26,7 @@ import {
 } from "@/services/EnvironmentService";
 import { List } from "@chakra-ui/react/list";
 import { useTranslation } from "react-i18next";
+import { useProjectAccess } from "@/hooks/useProjectAccess";
 import { AppDialog } from "@/components/ui/app-dialog";
 import { DynamicForm, FieldConfig } from "@/components/form";
 import { toaster } from "@/components/ui/toaster";
@@ -42,6 +43,7 @@ export const Route = createFileRoute(
 function EnvironmentsPage() {
   const { t } = useTranslation();
   const { projectId } = Route.useParams();
+  const { canEdit, canAdmin } = useProjectAccess(projectId);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const updateMutation = useUpdateEnvironmentMutation();
@@ -171,15 +173,17 @@ function EnvironmentsPage() {
     <Box>
       <Flex justify="space-between" align="center" mb={4}>
         <Heading size="md">{t("environments.index.title")}</Heading>
-        <Link
-          to="/projects/$projectId/environments/new"
-          params={{ projectId }}
-          search={{ from: "_self" }}
-        >
-          <Button colorScheme="blue" size="sm">
-            + {t("environments.index.add_button")}
-          </Button>
-        </Link>
+        {canEdit && (
+          <Link
+            to="/projects/$projectId/environments/new"
+            params={{ projectId }}
+            search={{ from: "_self" }}
+          >
+            <Button colorScheme="blue" size="sm">
+              + {t("environments.index.add_button")}
+            </Button>
+          </Link>
+        )}
       </Flex>
 
       <List.Root gap={3}>
@@ -233,19 +237,23 @@ function EnvironmentsPage() {
                           <IconEye size={16} />
                           {t("environments.index.view")}
                         </Menu.Item>
-                        <Menu.Item value="edit" onClick={() => setEnvToEdit(env)}>
-                          <IconPencil size={16} />
-                          {t("environments.index.edit")}
-                        </Menu.Item>
-                        <Menu.Item
-                          value="delete"
-                          color="fg.error"
-                          _hover={{ bg: "bg.error", color: "fg.error" }}
-                          onClick={() => setEnvToDelete(env)}
-                        >
-                          <IconTrash size={16} />
-                          {t("environments.index.delete")}
-                        </Menu.Item>
+                        {canEdit && (
+                          <Menu.Item value="edit" onClick={() => setEnvToEdit(env)}>
+                            <IconPencil size={16} />
+                            {t("environments.index.edit")}
+                          </Menu.Item>
+                        )}
+                        {canAdmin && (
+                          <Menu.Item
+                            value="delete"
+                            color="fg.error"
+                            _hover={{ bg: "bg.error", color: "fg.error" }}
+                            onClick={() => setEnvToDelete(env)}
+                          >
+                            <IconTrash size={16} />
+                            {t("environments.index.delete")}
+                          </Menu.Item>
+                        )}
                       </Menu.Content>
                     </Menu.Positioner>
                   </Portal>

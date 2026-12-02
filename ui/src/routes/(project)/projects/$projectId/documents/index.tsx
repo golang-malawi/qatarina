@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { getProjectDocuments, deleteProjectDocument } from "@/services/DocumentService";
 import { List } from "@chakra-ui/react/list";
 import { useTranslation } from "react-i18next";
+import { useProjectAccess } from "@/hooks/useProjectAccess";
 import { toaster } from "@/components/ui/toaster";
 import { IconDownload, IconExternalLink } from "@tabler/icons-react";
 import { formatFileSize, getStoredFileUrl } from "@/lib/files";
@@ -23,6 +24,7 @@ const getFileName = (doc: { file_name?: string; file_path?: string }) => {
 function DocumentsPage() {
   const { t } = useTranslation();
   const { projectId } = Route.useParams();
+  const { canEdit, canAdmin } = useProjectAccess(projectId);
   const queryClient = useQueryClient();
 
   const { data, isLoading, error } = useQuery({
@@ -58,11 +60,13 @@ function DocumentsPage() {
     <Box>
       <Flex justify="space-between" align="center" mb={4}>
         <Heading size="md">{t("documents.index.title")}</Heading>
-        <Link to="/projects/$projectId/documents/new" params={{ projectId }}>
-          <Button colorScheme="blue" size="sm">
-            + {t("documents.index.add_button")}
-          </Button>
-        </Link>
+        {canEdit && (
+          <Link to="/projects/$projectId/documents/new" params={{ projectId }}>
+            <Button colorScheme="blue" size="sm">
+              + {t("documents.index.add_button")}
+            </Button>
+          </Link>
+        )}
       </Flex>
 
       <List.Root gap={3}>
@@ -109,14 +113,16 @@ function DocumentsPage() {
                       {t("documents.download")}
                     </a>
                   </Button>
-                  <Button
-                    size="sm"
-                    colorScheme="red"
-                    variant="outline"
-                    onClick={() => deleteMutation.mutate(doc.id)}
-                  >
-                    {t("documents.delete")}
-                  </Button>
+                  {canAdmin && (
+                    <Button
+                      size="sm"
+                      colorScheme="red"
+                      variant="outline"
+                      onClick={() => deleteMutation.mutate(doc.id)}
+                    >
+                      {t("documents.delete")}
+                    </Button>
+                  )}
                 </HStack>
               </Flex>
             </List.Item>

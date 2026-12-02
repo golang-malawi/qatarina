@@ -32,6 +32,7 @@ import {
   AllRowsSelection,
   AppDataTable,
   AppTableColumn,
+  AppTableRowAction,
 } from "@/components/ui/app-data-table";
 import { AppDialog } from "@/components/ui/app-dialog";
 import SelectFeatureModule from "@/components/form/SelectFeatureModule";
@@ -72,6 +73,7 @@ import {
 import { useUsersQuery } from "@/services/UserService";
 import { useProjectTestersQuery } from "@/services/TesterService";
 import { useTranslation } from "react-i18next";
+import { useProjectAccess } from "@/hooks/useProjectAccess";
 import { useNavigate } from "@tanstack/react-router";
 import { useProjectsQuery } from "@/services/ProjectService";
 
@@ -91,6 +93,10 @@ const getTestCaseRowId = (row: TestCase) => String(row.id);
 
 export default function ListProjectTestCases() {
   const { projectId } = Route.useParams();
+  const { canEdit, canAdmin } = useProjectAccess(projectId);
+  // Viewers can only view; deleting takes an admin, the rest an editor
+  const allowedRowActions = (actions: AppTableRowAction<TestCase>[]) =>
+    actions.filter((a) => a.name === "view" || (a.name === "delete" ? canAdmin : canEdit));
   const { t } = useTranslation();
   const navigate = useNavigate();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -460,17 +466,21 @@ export default function ListProjectTestCases() {
         alignItems={"flex-end"}
         className="actions"
       >
-        <Link
-          to={"/projects/$projectId/test-cases/new"}
-          params={{ projectId: projectId }}
-        >
-          <Button variant={"solid"} colorPalette="brand" size={"sm"}>
-            {t("test_cases.add")}
-          </Button>
-        </Link>
-        <Button colorPalette="success" size="sm" onClick={handleImportClick}>
-          {t("test_cases.import_from_excel")}
-        </Button>
+        {canEdit && (
+          <>
+            <Link
+              to={"/projects/$projectId/test-cases/new"}
+              params={{ projectId: projectId }}
+            >
+              <Button variant={"solid"} colorPalette="brand" size={"sm"}>
+                {t("test_cases.add")}
+              </Button>
+            </Link>
+            <Button colorPalette="success" size="sm" onClick={handleImportClick}>
+              {t("test_cases.import_from_excel")}
+            </Button>
+          </>
+        )}
 
         <input
           ref={fileInputRef}
@@ -530,18 +540,24 @@ export default function ListProjectTestCases() {
                   </Menu.Trigger>
                   <Menu.Positioner>
                     <Menu.Content bg="bg.surface" border="1px solid" borderColor="border.subtle" shadow="md">
-                      <Menu.Item value="use-session" onClick={handleBulkUseInTestSession}>
-                        {t("test_cases.use_in_test_session")}
-                      </Menu.Item>
+                      {canEdit && (
+                        <Menu.Item value="use-session" onClick={handleBulkUseInTestSession}>
+                          {t("test_cases.use_in_test_session")}
+                        </Menu.Item>
+                      )}
                       <Menu.Item value="export" onClick={handleExportClick}>
                         Export
                       </Menu.Item>
-                      <Menu.Item value="transfer" onClick={handleBulkTransferClick}>
-                        {t("test_cases.transfer")}
-                      </Menu.Item>
-                      <Menu.Item value="delete" color="fg.error" onClick={() => setBulkDeleteOpen(true)}>
-                        {t("test_cases.delete")}
-                      </Menu.Item>
+                      {canEdit && (
+                        <Menu.Item value="transfer" onClick={handleBulkTransferClick}>
+                          {t("test_cases.transfer")}
+                        </Menu.Item>
+                      )}
+                      {canAdmin && (
+                        <Menu.Item value="delete" color="fg.error" onClick={() => setBulkDeleteOpen(true)}>
+                          {t("test_cases.delete")}
+                        </Menu.Item>
+                      )}
                     </Menu.Content>
                   </Menu.Positioner>
                 </Menu.Root>
@@ -558,7 +574,7 @@ export default function ListProjectTestCases() {
                   pageSize: pagination.pageSize ?? 10,
                 };
               }}
-              rowActions={[
+              rowActions={allowedRowActions([
                 {
                   name: "view",
                   label: t("test_cases.view"),
@@ -678,7 +694,7 @@ export default function ListProjectTestCases() {
                     }
                   },
                 },
-              ]}
+              ])}
             />
           </Box>
         </Tabs.Content>
@@ -1348,6 +1364,8 @@ function TestCasesTable({
 
 function SuggestedTestCasesTab({ projectID }: { projectID: string }) {
   const { t } = useTranslation();
+  // Reviewing suggestions takes the editor role
+  const { canEdit } = useProjectAccess(projectID);
   const queryClient = useQueryClient();
   const { data, isLoading, error } = useSuggestedTestCasesQuery(projectID);
 
@@ -1404,7 +1422,7 @@ function SuggestedTestCasesTab({ projectID }: { projectID: string }) {
             <Table.Cell>{tc.title}</Table.Cell>
             <Table.Cell>{tc.description}</Table.Cell>
             <Table.Cell>
-              <Flex gap="2">
+              <Flex gap="2" display={canEdit ? "flex" : "none"}>
                 <Button
                   size="sm"
                   colorPalette="green"

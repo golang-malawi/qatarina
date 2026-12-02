@@ -54,6 +54,7 @@ import type { components } from "@/lib/api/v1";
 import { formatHumanDateTime } from "@/lib/date-time";
 import $api from "@/lib/api/query";
 import { useTranslation } from "react-i18next";
+import { useProjectAccess } from "@/hooks/useProjectAccess";
 
 type TestPlanData = components["schemas"]["schema.TestPlanResponseItem"];
 
@@ -82,6 +83,8 @@ export const Route = createFileRoute(
 function ViewTestPlan() {
   const { t } = useTranslation();
   const { projectId, testPlanID } = Route.useParams();
+  // Running, closing and reopening the plan take the editor role
+  const { canEdit } = useProjectAccess(projectId);
   const [isClosing, setIsClosing] = useState(false);
   const matchRoute = useMatchRoute();
 
@@ -261,12 +264,14 @@ function ViewTestPlan() {
         }
         actions={
           <HStack gap={2} flexWrap="wrap">
-            <Link to="/projects/$projectId/test-plans/$testPlanID/execute" params={{ projectId, testPlanID }}>
-              <Button colorPalette="brand" variant="outline">
-                <IconPlayerPlay />
-                {t("test_plans.execute")}
-              </Button>
-            </Link>
+            {canEdit && (
+              <Link to="/projects/$projectId/test-plans/$testPlanID/execute" params={{ projectId, testPlanID }}>
+                <Button colorPalette="brand" variant="outline">
+                  <IconPlayerPlay />
+                  {t("test_plans.execute")}
+                </Button>
+              </Link>
+            )}
             {reportId && (
               <>
                 <Button colorPalette="blue" variant="outline" onClick={() => handleReportAction("view")}>
@@ -279,7 +284,7 @@ function ViewTestPlan() {
                 </Button>
               </>
             )}
-            {testPlan.is_complete || isLocked ? (
+            {!canEdit ? null : testPlan.is_complete || isLocked ? (
               <ConfirmDialog
                 title={t("test_plans.reopen.confirm_title")}
                 description={t("test_plans.reopen.confirm_description")}

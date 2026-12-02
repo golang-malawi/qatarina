@@ -38,6 +38,7 @@ import { isAwaitingReview } from "@/lib/test-runs";
 import { invalidateTestPlanProgress } from "@/services/TestPlanService";
 import $api from "@/lib/api/query";
 import { useTranslation } from "react-i18next";
+import { useProjectAccess } from "@/hooks/useProjectAccess";
 
 type TestRunItem = components["schemas"]["schema.TestRunResponse"] & {
   latest_result_id?: string;
@@ -73,6 +74,8 @@ export const Route = createFileRoute(
 function TestPlanTestRunsPage() {
   const { t } = useTranslation();
   const { projectId, testPlanID } = Route.useParams();
+  // Closing a run takes the editor role
+  const { canEdit } = useProjectAccess(projectId);
 
   const [searchTerm, setSearchTerm] = useState("");
   const [envFilter, setEnvFilter] = useState<number | "all">("all");
@@ -425,7 +428,7 @@ function TestPlanTestRunsPage() {
                       attachmentCount={run.attachment_count}
                     />
 
-                    {!run.is_closed && runId && (
+                    {canEdit && !run.is_closed && runId && (
                       <Button
                         alignSelf="start"
                         size="sm"
