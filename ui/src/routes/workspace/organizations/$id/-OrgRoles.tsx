@@ -32,10 +32,7 @@ export function OrgRoles({ orgId }: { orgId: string }) {
 
   return (
     <Box mt={4}>
-      <Flex justify="space-between" align="center" mb={3} gap={3} wrap="wrap">
-        <Text color="fg.muted" fontSize="sm">
-          {t("organizations.roles.description")}
-        </Text>
+      <Flex justify="end" mb={3}>
         {canManage && (
           <Button size="sm" colorPalette="brand" onClick={() => setEditing("new")}>
             {t("organizations.roles.create")}

@@ -19,7 +19,7 @@ function OrgsPage() {
 
   return (
     <Box p={6}>
-      <Flex justify="space-between" align="center" mb={2}>
+      <Flex justify="space-between" align="center" mb={4}>
         <Heading size="lg" color="fg.heading">
           {t("organizations.title")}
         </Heading>
@@ -27,10 +27,6 @@ function OrgsPage() {
           <Button colorPalette="brand">{t("organizations.create_button")}</Button>
         </Link>
       </Flex>
-      <Text color="fg.muted" mb={4}>
-        {t("organizations.list_description")}
-      </Text>
-
       <Table.Root>
         <Table.Header>
           <Table.Row>

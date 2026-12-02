@@ -87,12 +87,6 @@ function OrgDetailPage() {
         </HStack>
       </Flex>
 
-      {org.is_personal && (
-        <Text fontSize="sm" color="fg.muted" mb={4}>
-          {t("organizations.personal_explainer")}
-        </Text>
-      )}
-
       <Tabs.Root defaultValue="projects" lazyMount>
         <Tabs.List>
           <Tabs.Trigger value="projects">
