@@ -14,6 +14,40 @@ import (
 	"github.com/lib/pq"
 )
 
+const addProjectMember = `-- name: AddProjectMember :one
+INSERT INTO project_members (project_id, user_id, role, added_by_id, created_at, updated_at)
+VALUES ($1, $2, $3, $4, NOW(), NOW())
+RETURNING id, project_id, user_id, role, added_by_id, created_at, updated_at, removed_at
+`
+
+type AddProjectMemberParams struct {
+	ProjectID int32
+	UserID    int32
+	Role      string
+	AddedByID sql.NullInt32
+}
+
+func (q *Queries) AddProjectMember(ctx context.Context, arg AddProjectMemberParams) (ProjectMember, error) {
+	row := q.db.QueryRowContext(ctx, addProjectMember,
+		arg.ProjectID,
+		arg.UserID,
+		arg.Role,
+		arg.AddedByID,
+	)
+	var i ProjectMember
+	err := row.Scan(
+		&i.ID,
+		&i.ProjectID,
+		&i.UserID,
+		&i.Role,
+		&i.AddedByID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.RemovedAt,
+	)
+	return i, err
+}
+
 const addProjectTestCaseTemplate = `-- name: AddProjectTestCaseTemplate :exec
 UPDATE projects
 SET testcase_template = $2,
@@ -151,6 +185,8 @@ INSERT INTO project_testers (
 ) VALUES (
     $1, $2, $3, $4, now(), now()
 )
+ON CONFLICT (project_id, user_id) DO UPDATE SET
+    role = EXCLUDED.role, is_active = EXCLUDED.is_active, updated_at = now()
 `
 
 type AssignTesterToProjectParams struct {
@@ -160,6 +196,7 @@ type AssignTesterToProjectParams struct {
 	IsActive  bool
 }
 
+// A tester removed earlier is kept as an inactive row; adding them again reactivates it
 func (q *Queries) AssignTesterToProject(ctx context.Context, arg AssignTesterToProjectParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, assignTesterToProject,
 		arg.ProjectID,
@@ -362,6 +399,46 @@ WHERE tc.project_id = $1
 
 func (q *Queries) CountCompletedTestCasesByProject(ctx context.Context, projectID sql.NullInt32) (int64, error) {
 	row := q.db.QueryRowContext(ctx, countCompletedTestCasesByProject, projectID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countOtherActiveProjectMembers = `-- name: CountOtherActiveProjectMembers :one
+SELECT COUNT(*) FROM project_members
+WHERE project_id = $1 AND user_id <> $2 AND removed_at IS NULL
+`
+
+type CountOtherActiveProjectMembersParams struct {
+	ProjectID int32
+	UserID    int32
+}
+
+func (q *Queries) CountOtherActiveProjectMembers(ctx context.Context, arg CountOtherActiveProjectMembersParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countOtherActiveProjectMembers, arg.ProjectID, arg.UserID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countProjectAccessAudit = `-- name: CountProjectAccessAudit :one
+SELECT COUNT(*) FROM project_access_audit WHERE project_id = $1
+`
+
+func (q *Queries) CountProjectAccessAudit(ctx context.Context, projectID int32) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countProjectAccessAudit, projectID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countProjectAdmins = `-- name: CountProjectAdmins :one
+SELECT COUNT(*) FROM project_members
+WHERE project_id = $1 AND role = 'admin' AND removed_at IS NULL
+`
+
+func (q *Queries) CountProjectAdmins(ctx context.Context, projectID int32) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countProjectAdmins, projectID)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -1155,6 +1232,26 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (int32, 
 	return id, err
 }
 
+const deactivateProjectTester = `-- name: DeactivateProjectTester :execrows
+UPDATE project_testers SET is_active = FALSE, updated_at = NOW()
+WHERE project_id = $1 AND user_id = $2
+`
+
+type DeactivateProjectTesterParams struct {
+	ProjectID int32
+	UserID    int32
+}
+
+// A tester must be a project member, so ending a membership also ends the
+// tester assignment. The row is kept for history.
+func (q *Queries) DeactivateProjectTester(ctx context.Context, arg DeactivateProjectTesterParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deactivateProjectTester, arg.ProjectID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const deleteAllTestPlansInProject = `-- name: DeleteAllTestPlansInProject :execrows
 DELETE FROM test_plans WHERE project_id = $1
 `
@@ -1410,6 +1507,23 @@ func (q *Queries) DeleteTestRun(ctx context.Context, id uuid.UUID) (int64, error
 	return result.RowsAffected()
 }
 
+const deleteTesterFromProject = `-- name: DeleteTesterFromProject :execrows
+DELETE FROM project_testers WHERE project_id = $1 AND user_id = $2
+`
+
+type DeleteTesterFromProjectParams struct {
+	ProjectID int32
+	UserID    int32
+}
+
+func (q *Queries) DeleteTesterFromProject(ctx context.Context, arg DeleteTesterFromProjectParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteTesterFromProject, arg.ProjectID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const deleteUser = `-- name: DeleteUser :execrows
 UPDATE users
 SET is_activated = FALSE, deleted_at = NOW(), updated_at = NOW()
@@ -1633,6 +1747,32 @@ func (q *Queries) FindUserLoginByEmail(ctx context.Context, email string) (FindU
 	return i, err
 }
 
+const getActiveProjectMember = `-- name: GetActiveProjectMember :one
+SELECT id, project_id, user_id, role, added_by_id, created_at, updated_at, removed_at FROM project_members
+WHERE project_id = $1 AND user_id = $2 AND removed_at IS NULL
+`
+
+type GetActiveProjectMemberParams struct {
+	ProjectID int32
+	UserID    int32
+}
+
+func (q *Queries) GetActiveProjectMember(ctx context.Context, arg GetActiveProjectMemberParams) (ProjectMember, error) {
+	row := q.db.QueryRowContext(ctx, getActiveProjectMember, arg.ProjectID, arg.UserID)
+	var i ProjectMember
+	err := row.Scan(
+		&i.ID,
+		&i.ProjectID,
+		&i.UserID,
+		&i.Role,
+		&i.AddedByID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.RemovedAt,
+	)
+	return i, err
+}
+
 const getAllModules = `-- name: GetAllModules :many
 SELECT id, project_id, name, code, priority, type, description, created_at, updated_at, parent_module_id, is_frozen, frozen_at FROM modules
 ORDER BY created_at DESC
@@ -1732,6 +1872,7 @@ SELECT
 FROM project_testers pt
 INNER JOIN users u ON u.id = pt.user_id
 INNER JOIN projects p ON p.id = pt.project_id
+WHERE pt.is_active
 ORDER BY pt.created_at DESC
 `
 
@@ -2101,12 +2242,64 @@ func (q *Queries) GetProject(ctx context.Context, id int32) (Project, error) {
 	return i, err
 }
 
-const getProjectCount = `-- name: GetProjectCount :one
-SELECT COUNT(*) FROM projects
+const getProjectAccess = `-- name: GetProjectAccess :one
+
+SELECT
+  p.id AS project_id,
+  COALESCE(p.is_public, TRUE)::boolean AS is_public,
+  COALESCE(p.is_active, TRUE)::boolean AS is_active,
+  p.owner_user_id,
+  COALESCE((
+    SELECT m.role FROM project_members m
+    WHERE m.project_id = p.id AND m.user_id = $1 AND m.removed_at IS NULL
+  ), '')::text AS role
+FROM projects p
+WHERE p.id = $2
 `
 
-func (q *Queries) GetProjectCount(ctx context.Context) (int64, error) {
-	row := q.db.QueryRowContext(ctx, getProjectCount)
+type GetProjectAccessParams struct {
+	UserID    int32
+	ProjectID int32
+}
+
+type GetProjectAccessRow struct {
+	ProjectID   int32
+	IsPublic    bool
+	IsActive    bool
+	OwnerUserID int32
+	Role        string
+}
+
+// ---------------------------------------------------------------------------
+// Project access control (discussion #464)
+// ---------------------------------------------------------------------------
+// What a user may do on a project: its visibility and owner, and the user's
+// active membership role (empty when they are not a member).
+func (q *Queries) GetProjectAccess(ctx context.Context, arg GetProjectAccessParams) (GetProjectAccessRow, error) {
+	row := q.db.QueryRowContext(ctx, getProjectAccess, arg.UserID, arg.ProjectID)
+	var i GetProjectAccessRow
+	err := row.Scan(
+		&i.ProjectID,
+		&i.IsPublic,
+		&i.IsActive,
+		&i.OwnerUserID,
+		&i.Role,
+	)
+	return i, err
+}
+
+const getProjectCount = `-- name: GetProjectCount :one
+SELECT COUNT(*) FROM projects WHERE ($1::bool OR id = ANY($2::int[]))
+`
+
+type GetProjectCountParams struct {
+	AllProjects bool
+	ProjectIds  []int32
+}
+
+// Counts only the projects the dashboard's viewer can see
+func (q *Queries) GetProjectCount(ctx context.Context, arg GetProjectCountParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, getProjectCount, arg.AllProjects, pq.Array(arg.ProjectIds))
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -2189,9 +2382,15 @@ func (q *Queries) GetProjectTestCaseTemplate(ctx context.Context, id int32) (sql
 const getRecentProjects = `-- name: GetRecentProjects :many
 SELECT id, title AS name, updated_at
 FROM projects
+WHERE ($1::bool OR id = ANY($2::int[]))
 ORDER BY updated_at DESC
 LIMIT 5
 `
+
+type GetRecentProjectsParams struct {
+	AllProjects bool
+	ProjectIds  []int32
+}
 
 type GetRecentProjectsRow struct {
 	ID        int32
@@ -2199,8 +2398,8 @@ type GetRecentProjectsRow struct {
 	UpdatedAt time.Time
 }
 
-func (q *Queries) GetRecentProjects(ctx context.Context) ([]GetRecentProjectsRow, error) {
-	rows, err := q.db.QueryContext(ctx, getRecentProjects)
+func (q *Queries) GetRecentProjects(ctx context.Context, arg GetRecentProjectsParams) ([]GetRecentProjectsRow, error) {
+	rows, err := q.db.QueryContext(ctx, getRecentProjects, arg.AllProjects, pq.Array(arg.ProjectIds))
 	if err != nil {
 		return nil, err
 	}
@@ -2340,11 +2539,16 @@ func (q *Queries) GetTestCaseByCode(ctx context.Context, arg GetTestCaseByCodePa
 }
 
 const getTestCaseCount = `-- name: GetTestCaseCount :one
-SELECT COUNT(*) FROM test_cases
+SELECT COUNT(*) FROM test_cases WHERE ($1::bool OR project_id = ANY($2::int[]))
 `
 
-func (q *Queries) GetTestCaseCount(ctx context.Context) (int64, error) {
-	row := q.db.QueryRowContext(ctx, getTestCaseCount)
+type GetTestCaseCountParams struct {
+	AllProjects bool
+	ProjectIds  []int32
+}
+
+func (q *Queries) GetTestCaseCount(ctx context.Context, arg GetTestCaseCountParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, getTestCaseCount, arg.AllProjects, pq.Array(arg.ProjectIds))
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -2663,11 +2867,16 @@ func (q *Queries) GetTestPlan(ctx context.Context, id int64) (GetTestPlanRow, er
 }
 
 const getTestPlanCount = `-- name: GetTestPlanCount :one
-SELECT COUNT(*) FROM test_plans
+SELECT COUNT(*) FROM test_plans WHERE ($1::bool OR project_id = ANY($2::int[]))
 `
 
-func (q *Queries) GetTestPlanCount(ctx context.Context) (int64, error) {
-	row := q.db.QueryRowContext(ctx, getTestPlanCount)
+type GetTestPlanCountParams struct {
+	AllProjects bool
+	ProjectIds  []int32
+}
+
+func (q *Queries) GetTestPlanCount(ctx context.Context, arg GetTestPlanCountParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, getTestPlanCount, arg.AllProjects, pq.Array(arg.ProjectIds))
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -2736,15 +2945,21 @@ SELECT
 COUNT(*) FILTER (WHERE is_complete = true) AS closed,
 COUNT(*) FILTER (WHERE is_complete = false) AS open
 FROM test_plans
+WHERE ($1::bool OR project_id = ANY($2::int[]))
 `
+
+type GetTestPlanStatusRatioParams struct {
+	AllProjects bool
+	ProjectIds  []int32
+}
 
 type GetTestPlanStatusRatioRow struct {
 	Closed int64
 	Open   int64
 }
 
-func (q *Queries) GetTestPlanStatusRatio(ctx context.Context) (GetTestPlanStatusRatioRow, error) {
-	row := q.db.QueryRowContext(ctx, getTestPlanStatusRatio)
+func (q *Queries) GetTestPlanStatusRatio(ctx context.Context, arg GetTestPlanStatusRatioParams) (GetTestPlanStatusRatioRow, error) {
+	row := q.db.QueryRowContext(ctx, getTestPlanStatusRatio, arg.AllProjects, pq.Array(arg.ProjectIds))
 	var i GetTestPlanStatusRatioRow
 	err := row.Scan(&i.Closed, &i.Open)
 	return i, err
@@ -2941,11 +3156,16 @@ func (q *Queries) GetTesterByID(ctx context.Context, userID int32) (GetTesterByI
 }
 
 const getTesterCount = `-- name: GetTesterCount :one
-SELECT COUNT(DISTINCT user_id) FROM project_testers WHERE is_active = true
+SELECT COUNT(DISTINCT user_id) FROM project_testers WHERE is_active = true AND ($1::bool OR project_id = ANY($2::int[]))
 `
 
-func (q *Queries) GetTesterCount(ctx context.Context) (int64, error) {
-	row := q.db.QueryRowContext(ctx, getTesterCount)
+type GetTesterCountParams struct {
+	AllProjects bool
+	ProjectIds  []int32
+}
+
+func (q *Queries) GetTesterCount(ctx context.Context, arg GetTesterCountParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, getTesterCount, arg.AllProjects, pq.Array(arg.ProjectIds))
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -2972,7 +3192,7 @@ u.last_login_at as tester_last_login_at
 FROM project_testers
 INNER JOIN users u ON u.id = project_testers.user_id
 INNER JOIN projects p ON p.id = project_testers.project_id
-WHERE project_id = $1
+WHERE project_id = $1 AND project_testers.is_active
 `
 
 type GetTestersByProjectRow struct {
@@ -3069,6 +3289,38 @@ type InitTestCaseSequenceParams struct {
 
 func (q *Queries) InitTestCaseSequence(ctx context.Context, arg InitTestCaseSequenceParams) error {
 	_, err := q.db.ExecContext(ctx, initTestCaseSequence, arg.ProjectID, arg.Prefix)
+	return err
+}
+
+const insertProjectAccessAudit = `-- name: InsertProjectAccessAudit :exec
+INSERT INTO project_access_audit (
+  project_id, actor_user_id, target_user_id, action, old_value, new_value, reason, created_at
+) VALUES (
+  $1, $2, $3, $4,
+  $5, $6, $7, NOW()
+)
+`
+
+type InsertProjectAccessAuditParams struct {
+	ProjectID    int32
+	ActorUserID  sql.NullInt32
+	TargetUserID sql.NullInt32
+	Action       string
+	OldValue     sql.NullString
+	NewValue     sql.NullString
+	Reason       sql.NullString
+}
+
+func (q *Queries) InsertProjectAccessAudit(ctx context.Context, arg InsertProjectAccessAuditParams) error {
+	_, err := q.db.ExecContext(ctx, insertProjectAccessAudit,
+		arg.ProjectID,
+		arg.ActorUserID,
+		arg.TargetUserID,
+		arg.Action,
+		arg.OldValue,
+		arg.NewValue,
+		arg.Reason,
+	)
 	return err
 }
 
@@ -3277,6 +3529,17 @@ func (q *Queries) IsUserActive(ctx context.Context, id int32) (bool, error) {
 	return exists, err
 }
 
+const isUserSuperAdmin = `-- name: IsUserSuperAdmin :one
+SELECT COALESCE(is_super_admin, FALSE)::boolean FROM users WHERE id = $1
+`
+
+func (q *Queries) IsUserSuperAdmin(ctx context.Context, id int32) (bool, error) {
+	row := q.db.QueryRowContext(ctx, isUserSuperAdmin, id)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const linkCommentAttachments = `-- name: LinkCommentAttachments :execrows
 UPDATE test_plan_comment_attachments
 SET comment_id = $1
@@ -3304,6 +3567,39 @@ func (q *Queries) LinkCommentAttachments(ctx context.Context, arg LinkCommentAtt
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const listActiveMembershipsForUser = `-- name: ListActiveMembershipsForUser :many
+SELECT project_id, role FROM project_members
+WHERE user_id = $1 AND removed_at IS NULL
+`
+
+type ListActiveMembershipsForUserRow struct {
+	ProjectID int32
+	Role      string
+}
+
+func (q *Queries) ListActiveMembershipsForUser(ctx context.Context, userID int32) ([]ListActiveMembershipsForUserRow, error) {
+	rows, err := q.db.QueryContext(ctx, listActiveMembershipsForUser, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListActiveMembershipsForUserRow
+	for rows.Next() {
+		var i ListActiveMembershipsForUserRow
+		if err := rows.Scan(&i.ProjectID, &i.Role); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listCommentAttachmentsByComments = `-- name: ListCommentAttachmentsByComments :many
@@ -3794,6 +4090,153 @@ func (q *Queries) ListOrgs(ctx context.Context) ([]Org, error) {
 	return items, nil
 }
 
+const listProjectAccessAudit = `-- name: ListProjectAccessAudit :many
+SELECT
+  a.id,
+  a.project_id,
+  a.actor_user_id,
+  a.target_user_id,
+  a.action,
+  a.old_value,
+  a.new_value,
+  a.reason,
+  a.created_at,
+  COALESCE(actor.display_name, '')::text AS actor_name,
+  COALESCE(target.display_name, '')::text AS target_name
+FROM project_access_audit a
+LEFT JOIN users actor ON actor.id = a.actor_user_id
+LEFT JOIN users target ON target.id = a.target_user_id
+WHERE a.project_id = $1
+ORDER BY a.created_at DESC, a.id DESC
+LIMIT $2 OFFSET $3
+`
+
+type ListProjectAccessAuditParams struct {
+	ProjectID int32
+	Limit     int32
+	Offset    int32
+}
+
+type ListProjectAccessAuditRow struct {
+	ID           int64
+	ProjectID    int32
+	ActorUserID  sql.NullInt32
+	TargetUserID sql.NullInt32
+	Action       string
+	OldValue     sql.NullString
+	NewValue     sql.NullString
+	Reason       sql.NullString
+	CreatedAt    time.Time
+	ActorName    string
+	TargetName   string
+}
+
+func (q *Queries) ListProjectAccessAudit(ctx context.Context, arg ListProjectAccessAuditParams) ([]ListProjectAccessAuditRow, error) {
+	rows, err := q.db.QueryContext(ctx, listProjectAccessAudit, arg.ProjectID, arg.Limit, arg.Offset)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListProjectAccessAuditRow
+	for rows.Next() {
+		var i ListProjectAccessAuditRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProjectID,
+			&i.ActorUserID,
+			&i.TargetUserID,
+			&i.Action,
+			&i.OldValue,
+			&i.NewValue,
+			&i.Reason,
+			&i.CreatedAt,
+			&i.ActorName,
+			&i.TargetName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listProjectMembers = `-- name: ListProjectMembers :many
+SELECT
+  m.id,
+  m.project_id,
+  m.user_id,
+  m.role,
+  m.added_by_id,
+  m.created_at,
+  m.updated_at,
+  COALESCE(u.display_name, '')::text AS display_name,
+  u.email,
+  (u.deleted_at IS NOT NULL)::boolean AS user_deleted,
+  (p.owner_user_id = m.user_id)::boolean AS is_owner
+FROM project_members m
+INNER JOIN users u ON u.id = m.user_id
+INNER JOIN projects p ON p.id = m.project_id
+WHERE m.project_id = $1 AND m.removed_at IS NULL
+ORDER BY (p.owner_user_id = m.user_id) DESC,
+  CASE m.role WHEN 'admin' THEN 0 WHEN 'editor' THEN 1 ELSE 2 END,
+  u.display_name
+`
+
+type ListProjectMembersRow struct {
+	ID          int32
+	ProjectID   int32
+	UserID      int32
+	Role        string
+	AddedByID   sql.NullInt32
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	DisplayName string
+	Email       string
+	UserDeleted bool
+	IsOwner     bool
+}
+
+func (q *Queries) ListProjectMembers(ctx context.Context, projectID int32) ([]ListProjectMembersRow, error) {
+	rows, err := q.db.QueryContext(ctx, listProjectMembers, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListProjectMembersRow
+	for rows.Next() {
+		var i ListProjectMembersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProjectID,
+			&i.UserID,
+			&i.Role,
+			&i.AddedByID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.DisplayName,
+			&i.Email,
+			&i.UserDeleted,
+			&i.IsOwner,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listProjectTestRuns = `-- name: ListProjectTestRuns :many
 SELECT
   tr.id,
@@ -3941,6 +4384,38 @@ func (q *Queries) ListProjects(ctx context.Context) ([]Project, error) {
 			&i.AutomatedTestingEnabled,
 			pq.Array(&i.SupportedRunners),
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listProjectsOwnedByUser = `-- name: ListProjectsOwnedByUser :many
+SELECT id, title FROM projects WHERE owner_user_id = $1 ORDER BY title
+`
+
+type ListProjectsOwnedByUserRow struct {
+	ID    int32
+	Title string
+}
+
+func (q *Queries) ListProjectsOwnedByUser(ctx context.Context, ownerUserID int32) ([]ListProjectsOwnedByUserRow, error) {
+	rows, err := q.db.QueryContext(ctx, listProjectsOwnedByUser, ownerUserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListProjectsOwnedByUserRow
+	for rows.Next() {
+		var i ListProjectsOwnedByUserRow
+		if err := rows.Scan(&i.ID, &i.Title); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -5213,6 +5688,39 @@ func (q *Queries) ListUsers(ctx context.Context) ([]User, error) {
 	return items, nil
 }
 
+const listVisibleProjectIDs = `-- name: ListVisibleProjectIDs :many
+SELECT p.id FROM projects p
+WHERE COALESCE(p.is_public, TRUE)
+   OR EXISTS (
+     SELECT 1 FROM project_members m
+     WHERE m.project_id = p.id AND m.user_id = $1 AND m.removed_at IS NULL
+   )
+`
+
+// Projects a user can see: every public project and the private ones they belong to
+func (q *Queries) ListVisibleProjectIDs(ctx context.Context, userID int32) ([]int32, error) {
+	rows, err := q.db.QueryContext(ctx, listVisibleProjectIDs, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int32
+	for rows.Next() {
+		var id int32
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const markAssignedTestCaseViewed = `-- name: MarkAssignedTestCaseViewed :exec
 UPDATE test_plan_cases
 SET viewed_at = now()
@@ -5235,6 +5743,107 @@ func (q *Queries) MarkAssignedTestCaseViewed(ctx context.Context, arg MarkAssign
 	return err
 }
 
+const projectIDForDocument = `-- name: ProjectIDForDocument :one
+SELECT project_id::int FROM project_documents WHERE id = $1
+`
+
+func (q *Queries) ProjectIDForDocument(ctx context.Context, id uuid.UUID) (int32, error) {
+	row := q.db.QueryRowContext(ctx, projectIDForDocument, id)
+	var project_id int32
+	err := row.Scan(&project_id)
+	return project_id, err
+}
+
+const projectIDForEnvironment = `-- name: ProjectIDForEnvironment :one
+SELECT COALESCE(project_id, 0)::int FROM environments WHERE id = $1
+`
+
+func (q *Queries) ProjectIDForEnvironment(ctx context.Context, id int32) (int32, error) {
+	row := q.db.QueryRowContext(ctx, projectIDForEnvironment, id)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const projectIDForModule = `-- name: ProjectIDForModule :one
+SELECT project_id FROM modules WHERE id = $1
+`
+
+func (q *Queries) ProjectIDForModule(ctx context.Context, id int32) (int32, error) {
+	row := q.db.QueryRowContext(ctx, projectIDForModule, id)
+	var project_id int32
+	err := row.Scan(&project_id)
+	return project_id, err
+}
+
+const projectIDForPage = `-- name: ProjectIDForPage :one
+SELECT project_id FROM pages WHERE id = $1
+`
+
+func (q *Queries) ProjectIDForPage(ctx context.Context, id int32) (int32, error) {
+	row := q.db.QueryRowContext(ctx, projectIDForPage, id)
+	var project_id int32
+	err := row.Scan(&project_id)
+	return project_id, err
+}
+
+const projectIDForReport = `-- name: ProjectIDForReport :one
+SELECT project_id FROM reports WHERE id = $1
+`
+
+func (q *Queries) ProjectIDForReport(ctx context.Context, id uuid.UUID) (int32, error) {
+	row := q.db.QueryRowContext(ctx, projectIDForReport, id)
+	var project_id int32
+	err := row.Scan(&project_id)
+	return project_id, err
+}
+
+const projectIDForTestCase = `-- name: ProjectIDForTestCase :one
+SELECT COALESCE(project_id, 0)::int FROM test_cases WHERE id = $1
+`
+
+func (q *Queries) ProjectIDForTestCase(ctx context.Context, id uuid.UUID) (int32, error) {
+	row := q.db.QueryRowContext(ctx, projectIDForTestCase, id)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const projectIDForTestPlan = `-- name: ProjectIDForTestPlan :one
+SELECT project_id FROM test_plans WHERE id = $1
+`
+
+func (q *Queries) ProjectIDForTestPlan(ctx context.Context, id int64) (int32, error) {
+	row := q.db.QueryRowContext(ctx, projectIDForTestPlan, id)
+	var project_id int32
+	err := row.Scan(&project_id)
+	return project_id, err
+}
+
+const projectIDForTestRun = `-- name: ProjectIDForTestRun :one
+SELECT project_id FROM test_runs WHERE id = $1
+`
+
+func (q *Queries) ProjectIDForTestRun(ctx context.Context, id uuid.UUID) (int32, error) {
+	row := q.db.QueryRowContext(ctx, projectIDForTestRun, id)
+	var project_id int32
+	err := row.Scan(&project_id)
+	return project_id, err
+}
+
+const projectIDForTestRunResult = `-- name: ProjectIDForTestRunResult :one
+SELECT tr.project_id FROM test_run_results r
+INNER JOIN test_runs tr ON tr.id = r.test_run_id
+WHERE r.id = $1
+`
+
+func (q *Queries) ProjectIDForTestRunResult(ctx context.Context, id uuid.UUID) (int32, error) {
+	row := q.db.QueryRowContext(ctx, projectIDForTestRunResult, id)
+	var project_id int32
+	err := row.Scan(&project_id)
+	return project_id, err
+}
+
 const refreshTestPlanHasReport = `-- name: RefreshTestPlanHasReport :exec
 UPDATE test_plans tp
 SET has_report = EXISTS (SELECT 1 FROM reports r WHERE r.test_plan_id = $1::bigint)
@@ -5245,6 +5854,24 @@ WHERE tp.id = $1::bigint
 func (q *Queries) RefreshTestPlanHasReport(ctx context.Context, testPlanID int64) error {
 	_, err := q.db.ExecContext(ctx, refreshTestPlanHasReport, testPlanID)
 	return err
+}
+
+const removeProjectMember = `-- name: RemoveProjectMember :execrows
+UPDATE project_members SET removed_at = NOW(), updated_at = NOW()
+WHERE project_id = $1 AND user_id = $2 AND removed_at IS NULL
+`
+
+type RemoveProjectMemberParams struct {
+	ProjectID int32
+	UserID    int32
+}
+
+func (q *Queries) RemoveProjectMember(ctx context.Context, arg RemoveProjectMemberParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, removeProjectMember, arg.ProjectID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const reopenTestPlan = `-- name: ReopenTestPlan :execrows
@@ -5507,6 +6134,42 @@ func (q *Queries) SetModuleFrozen(ctx context.Context, arg SetModuleFrozenParams
 	return result.RowsAffected()
 }
 
+const setProjectOwner = `-- name: SetProjectOwner :execrows
+UPDATE projects SET owner_user_id = $1, updated_at = NOW()
+WHERE id = $2
+`
+
+type SetProjectOwnerParams struct {
+	OwnerUserID int32
+	ID          int32
+}
+
+func (q *Queries) SetProjectOwner(ctx context.Context, arg SetProjectOwnerParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setProjectOwner, arg.OwnerUserID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const setProjectVisibility = `-- name: SetProjectVisibility :execrows
+UPDATE projects SET is_public = $1, updated_at = NOW()
+WHERE id = $2
+`
+
+type SetProjectVisibilityParams struct {
+	IsPublic sql.NullBool
+	ID       int32
+}
+
+func (q *Queries) SetProjectVisibility(ctx context.Context, arg SetProjectVisibilityParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setProjectVisibility, arg.IsPublic, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const setTestCaseDraftStatus = `-- name: SetTestCaseDraftStatus :exec
 UPDATE test_cases
 SET is_draft = $2, updated_at = NOW()
@@ -5609,11 +6272,18 @@ WHERE pc.assigned_to_id = $1
     WHERE tr.test_case_id = pc.test_case_id AND tr.test_plan_id = pc.test_plan_id AND tr.is_closed
   )
   AND tp.is_complete IS NOT TRUE
+  -- Projects the user can still see; NULL counts every project
+  AND ($2::int[] IS NULL OR tp.project_id = ANY($2::int[]))
 `
 
+type TestCaseCountUnseenByAssignedUserParams struct {
+	UserID   int64
+	Projects []int32
+}
+
 // Counts the open assignments in the user's inbox they have not viewed yet
-func (q *Queries) TestCaseCountUnseenByAssignedUser(ctx context.Context, userID int64) (int64, error) {
-	row := q.db.QueryRowContext(ctx, testCaseCountUnseenByAssignedUser, userID)
+func (q *Queries) TestCaseCountUnseenByAssignedUser(ctx context.Context, arg TestCaseCountUnseenByAssignedUserParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, testCaseCountUnseenByAssignedUser, arg.UserID, pq.Array(arg.Projects))
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -6380,6 +7050,25 @@ func (q *Queries) UpdateProject(ctx context.Context, arg UpdateProjectParams) (i
 	return result.RowsAffected()
 }
 
+const updateProjectMemberRole = `-- name: UpdateProjectMemberRole :execrows
+UPDATE project_members SET role = $1, updated_at = NOW()
+WHERE project_id = $2 AND user_id = $3 AND removed_at IS NULL
+`
+
+type UpdateProjectMemberRoleParams struct {
+	Role      string
+	ProjectID int32
+	UserID    int32
+}
+
+func (q *Queries) UpdateProjectMemberRole(ctx context.Context, arg UpdateProjectMemberRoleParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateProjectMemberRole, arg.Role, arg.ProjectID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const updateProjectModule = `-- name: UpdateProjectModule :execrows
 UPDATE modules SET name = $2, code = $3, priority = $4, type = $5, description = $6, parent_module_id = $7, updated_at = now()
 WHERE id = $1
@@ -6580,6 +7269,25 @@ func (q *Queries) UpdateTestPlanDetails(ctx context.Context, arg UpdateTestPlanD
 		arg.UpdatedByID,
 		arg.ID,
 	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const updateTesterRoleInProject = `-- name: UpdateTesterRoleInProject :execrows
+UPDATE project_testers SET role = $1, updated_at = NOW()
+WHERE project_id = $2 AND user_id = $3 AND is_active
+`
+
+type UpdateTesterRoleInProjectParams struct {
+	Role      string
+	ProjectID int32
+	UserID    int32
+}
+
+func (q *Queries) UpdateTesterRoleInProject(ctx context.Context, arg UpdateTesterRoleInProjectParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateTesterRoleInProject, arg.Role, arg.ProjectID, arg.UserID)
 	if err != nil {
 		return 0, err
 	}

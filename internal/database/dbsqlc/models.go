@@ -283,6 +283,19 @@ type Project struct {
 	SupportedRunners        []string
 }
 
+// Append-only record of every change to access on a project
+type ProjectAccessAudit struct {
+	ID           int64
+	ProjectID    int32
+	ActorUserID  sql.NullInt32
+	TargetUserID sql.NullInt32
+	Action       string
+	OldValue     sql.NullString
+	NewValue     sql.NullString
+	Reason       sql.NullString
+	CreatedAt    time.Time
+}
+
 type ProjectDocument struct {
 	ID         uuid.UUID
 	ProjectID  int64
@@ -293,6 +306,19 @@ type ProjectDocument struct {
 	MimeType   sql.NullString
 	CreatedAt  sql.NullTime
 	UpdatedAt  sql.NullTime
+}
+
+// Who has access to a project, and with which role
+type ProjectMember struct {
+	ID        int32
+	ProjectID int32
+	UserID    int32
+	// admin, editor or viewer
+	Role      string
+	AddedByID sql.NullInt32
+	CreatedAt time.Time
+	UpdatedAt time.Time
+	RemovedAt sql.NullTime
 }
 
 type ProjectTester struct {
