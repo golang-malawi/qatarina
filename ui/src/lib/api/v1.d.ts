@@ -797,6 +797,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/projects/{projectID}/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the signed-in user may do on a project
+         * @description Returns the signed-in user's role on the project and what it allows, so clients can show only the actions that will succeed
+         */
+        get: operations["GetMyProjectAccess"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/projects/{projectID}/access-audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List a project's access audit log
+         * @description Every change to who has access to the project and with what role, newest first. Admins only.
+         */
+        get: operations["ListProjectAccessAudit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/projects/{projectID}/archive": {
         parameters: {
             query?: never;
@@ -1063,6 +1103,54 @@ export interface paths {
          * @description Delete an environment from a project. Test plans and runs using it are detached from it.
          */
         delete: operations["DeleteEnvironment"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/projects/{projectID}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List a project's members
+         * @description List the people with access to a project and their roles
+         */
+        get: operations["ListProjectMembers"];
+        put?: never;
+        /**
+         * Add a member to a project
+         * @description Give a user access to a project with the admin, editor or viewer role. Admins only.
+         */
+        post: operations["AddProjectMember"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/projects/{projectID}/members/{userID}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change a member's role
+         * @description Change a project member's role. Admins only. The owner is always an admin.
+         */
+        put: operations["UpdateProjectMemberRole"];
+        post?: never;
+        /**
+         * Remove a member from a project
+         * @description End a user's membership of a project. Admins can remove anyone but the owner; any member can remove themselves to leave.
+         */
+        delete: operations["RemoveProjectMember"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1387,6 +1475,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/projects/{projectID}/testers/{userID}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a tester from a project
+         * @description Remove a tester from one project. They stay a project member. Admins only.
+         */
+        delete: operations["RemoveProjectTester"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/projects/{projectID}/testers/{userID}/role": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change a tester's role on a project
+         * @description Change the job role (lead, engineer, client, ...) of a tester on one project. Editors and admins only.
+         */
+        post: operations["UpdateProjectTesterRole"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/projects/{projectID}/testers/assign": {
         parameters: {
             query?: never;
@@ -1407,6 +1535,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/projects/{projectID}/transfer-ownership": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Transfer ownership of a project
+         * @description Make another admin of the project its owner. Only the current owner or a super admin can do this; the previous owner stays an admin.
+         */
+        post: operations["TransferProjectOwnership"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/projects/{projectID}/unarchive": {
         parameters: {
             query?: never;
@@ -1421,6 +1569,26 @@ export interface paths {
          * @description Restore a previously archived project back to active state
          */
         post: operations["UnarchiveProject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/projects/{projectID}/visibility": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make a project public or private
+         * @description Anyone signed in can view a public project; a private one is only visible to its members. Admins only.
+         */
+        post: operations["UpdateProjectVisibility"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2699,8 +2867,32 @@ export interface paths {
         /**
          * Deactivate a user
          * @description Deactivate (soft delete) a user. The user can no longer log in and is hidden from user lists.
+         *     Their project memberships end, and the projects they own are settled first: a user deleting
+         *     their own account must transfer projects that have other members, and may delete or keep
+         *     (as inactive) projects where they are the only member. A super admin deleting someone else
+         *     must choose a new owner from each project's admins, or becomes the owner when there is none.
          */
         delete: operations["DeleteUser"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/users/{userID}/owned-projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the projects a user owns
+         * @description Projects that must be handed over or settled before the user's account can be deleted, with the admins who could take each over. The user themself or a super admin only.
+         */
+        get: operations["ListUserOwnedProjects"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2758,6 +2950,11 @@ export interface components {
             detail?: string;
             title?: string;
             type?: string;
+        };
+        "schema.AddProjectMemberRequest": {
+            /** @enum {string} */
+            role: "admin" | "editor" | "viewer";
+            user_id: number;
         };
         "schema.AddProjectTestCaseTemplateRequest": {
             project_id: number;
@@ -3019,6 +3216,10 @@ export interface components {
             test_plan_count?: number;
             tester_count?: number;
         };
+        "schema.DeleteUserRequest": {
+            projects?: components["schemas"]["schema.OwnedProjectDecision"][];
+            reason?: string;
+        };
         "schema.EnvironmentListResponse": {
             environments?: components["schemas"]["schema.EnvironmentResponse"][];
         };
@@ -3133,6 +3334,8 @@ export interface components {
             description: string;
             environments?: components["schemas"]["schema.EnvironmentRequest"][];
             github_url?: string;
+            /** @description Whether anyone signed in can view the project. Defaults to public. */
+            is_public?: boolean;
             name: string;
             parent_project_id?: number;
             project_owner_id?: number;
@@ -3163,14 +3366,81 @@ export interface components {
             orgs?: components["schemas"]["schema.Org"][];
             total?: number;
         };
+        "schema.OwnedProject": {
+            candidate_new_owners?: components["schemas"]["schema.ProjectMember"][];
+            other_member_count?: number;
+            project_id?: number;
+            title?: string;
+        };
+        "schema.OwnedProjectDecision": {
+            /**
+             * @description For a project where the owner is the only member: delete it instead of
+             *     keeping it as an inactive project.
+             */
+            delete_project?: boolean;
+            /**
+             * @description An existing admin of the project to become its owner. Only a super
+             *     admin deleting someone else's account sets this.
+             */
+            new_owner_id?: number;
+            project_id: number;
+        };
+        "schema.OwnedProjectListResponse": {
+            projects?: components["schemas"]["schema.OwnedProject"][];
+        };
         "schema.PageRequest": Record<string, never>;
         "schema.Pagination": {
             page?: number;
             pageSize?: number;
             total?: number;
         };
+        "schema.ProjectAccessAuditEntry": {
+            action?: string;
+            actor_name?: string;
+            actor_user_id?: number;
+            created_at?: string;
+            id?: number;
+            new_value?: string;
+            old_value?: string;
+            project_id?: number;
+            reason?: string;
+            target_name?: string;
+            target_user_id?: number;
+        };
+        "schema.ProjectAccessAuditListResponse": {
+            entries?: components["schemas"]["schema.ProjectAccessAuditEntry"][];
+            pagination?: components["schemas"]["schema.Pagination"];
+        };
+        "schema.ProjectAccessResponse": {
+            can_admin?: boolean;
+            can_edit?: boolean;
+            can_transfer_ownership?: boolean;
+            can_view?: boolean;
+            is_member?: boolean;
+            is_owner?: boolean;
+            is_public?: boolean;
+            is_super_admin?: boolean;
+            project_id?: number;
+            role?: string;
+        };
         "schema.ProjectListResponse": {
             projects?: components["schemas"]["schema.ProjectResponse"][];
+        };
+        "schema.ProjectMember": {
+            added_by_id?: number;
+            created_at?: string;
+            display_name?: string;
+            email?: string;
+            id?: number;
+            is_owner?: boolean;
+            project_id?: number;
+            role?: string;
+            updated_at?: string;
+            user_deleted?: boolean;
+            user_id?: number;
+        };
+        "schema.ProjectMemberListResponse": {
+            members?: components["schemas"]["schema.ProjectMember"][];
         };
         "schema.ProjectResponse": {
             automated_testing_enabled?: boolean;
@@ -3219,6 +3489,9 @@ export interface components {
             id?: string;
             project_id?: number;
             title?: string;
+        };
+        "schema.RemoveProjectMemberRequest": {
+            reason?: string;
         };
         "schema.ReportListResponse": {
             pagination?: components["schemas"]["schema.Pagination"];
@@ -3466,6 +3739,10 @@ export interface components {
         "schema.TesterProgressListResponse": {
             testers?: components["schemas"]["schema.TesterProgress"][];
         };
+        "schema.TransferProjectOwnershipRequest": {
+            new_owner_id: number;
+            reason?: string;
+        };
         "schema.TransferTestCaseRequest": {
             feature_or_module: string;
             target_project_id: number;
@@ -3494,6 +3771,11 @@ export interface components {
             website_url?: string;
         };
         "schema.UpdatePageRequest": Record<string, never>;
+        "schema.UpdateProjectMemberRoleRequest": {
+            reason?: string;
+            /** @enum {string} */
+            role: "admin" | "editor" | "viewer";
+        };
         "schema.UpdateProjectModuleRequest": {
             code: string;
             description?: string;
@@ -3509,13 +3791,19 @@ export interface components {
             description: string;
             environments?: components["schemas"]["schema.EnvironmentRequest"][];
             github_url?: string;
-            id: number;
+            /** @description Ignored: the project in the path is the one updated */
+            id?: number;
             name: string;
             parent_project_id?: number;
-            project_owner_id: number;
+            /** @description Deprecated: ignored. Ownership changes through the transfer-ownership endpoint. */
+            project_owner_id?: number;
             supported_runners?: string[];
             version: string;
             website_url?: string;
+        };
+        "schema.UpdateProjectVisibilityRequest": {
+            is_public: boolean;
+            reason?: string;
         };
         "schema.UpdateTestCaseRequest": {
             code?: string;
@@ -5193,6 +5481,84 @@ export interface operations {
             };
         };
     };
+    GetMyProjectAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project ID */
+                projectID: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["schema.ProjectAccessResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["problemdetail.ProblemDetail"];
+                };
+            };
+        };
+    };
+    ListProjectAccessAudit: {
+        parameters: {
+            query?: {
+                /** @description Page number, from 1 */
+                page?: number;
+                /** @description Entries per page, at most 100 */
+                pageSize?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Project ID */
+                projectID: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["schema.ProjectAccessAuditListResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["problemdetail.ProblemDetail"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["problemdetail.ProblemDetail"];
+                };
+            };
+        };
+    };
     ArchiveProject: {
         parameters: {
             query?: never;
@@ -5481,6 +5847,234 @@ export interface operations {
             };
             /** @description Internal Server Error */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["problemdetail.ProblemDetail"];
+                };
+            };
+        };
+    };
+    ListProjectMembers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project ID */
+                projectID: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["schema.ProjectMemberListResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["problemdetail.ProblemDetail"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["problemdetail.ProblemDetail"];
+                };
+            };
+        };
+    };
+    AddProjectMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project ID */
+                projectID: number;
+            };
+            cookie?: never;
+        };
+        /** @description Member to add */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["schema.AddProjectMemberRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["schema.ProjectMemberListResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["problemdetail.ProblemDetail"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["problemdetail.ProblemDetail"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["problemdetail.ProblemDetail"];
+                };
+            };
+        };
+    };
+    UpdateProjectMemberRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project ID */
+                projectID: number;
+                /** @description User ID of the member */
+                userID: number;
+            };
+            cookie?: never;
+        };
+        /** @description New role */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["schema.UpdateProjectMemberRoleRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["schema.ProjectMemberListResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["problemdetail.ProblemDetail"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["problemdetail.ProblemDetail"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["problemdetail.ProblemDetail"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["problemdetail.ProblemDetail"];
+                };
+            };
+        };
+    };
+    RemoveProjectMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project ID */
+                projectID: number;
+                /** @description User ID of the member */
+                userID: number;
+            };
+            cookie?: never;
+        };
+        /** @description Optional reason */
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["schema.RemoveProjectMemberRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["schema.ProjectMemberListResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["problemdetail.ProblemDetail"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["problemdetail.ProblemDetail"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["problemdetail.ProblemDetail"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6272,6 +6866,115 @@ export interface operations {
             };
         };
     };
+    RemoveProjectTester: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project ID */
+                projectID: number;
+                /** @description User ID of the tester */
+                userID: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["problemdetail.ProblemDetail"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["problemdetail.ProblemDetail"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["problemdetail.ProblemDetail"];
+                };
+            };
+        };
+    };
+    UpdateProjectTesterRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project ID */
+                projectID: number;
+                /** @description User ID of the tester */
+                userID: number;
+            };
+            cookie?: never;
+        };
+        /** @description New role */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["schema.UpdateTesterRoleRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["problemdetail.ProblemDetail"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["problemdetail.ProblemDetail"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["problemdetail.ProblemDetail"];
+                };
+            };
+        };
+    };
     AssignTesters: {
         parameters: {
             query?: never;
@@ -6320,6 +7023,61 @@ export interface operations {
             };
         };
     };
+    TransferProjectOwnership: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project ID */
+                projectID: number;
+            };
+            cookie?: never;
+        };
+        /** @description New owner */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["schema.TransferProjectOwnershipRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["schema.ProjectAccessResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["problemdetail.ProblemDetail"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["problemdetail.ProblemDetail"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["problemdetail.ProblemDetail"];
+                };
+            };
+        };
+    };
     UnarchiveProject: {
         parameters: {
             query?: never;
@@ -6356,6 +7114,52 @@ export interface operations {
             };
             /** @description Internal Server Error */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["problemdetail.ProblemDetail"];
+                };
+            };
+        };
+    };
+    UpdateProjectVisibility: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project ID */
+                projectID: number;
+            };
+            cookie?: never;
+        };
+        /** @description Visibility */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["schema.UpdateProjectVisibilityRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["schema.ProjectAccessResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["problemdetail.ProblemDetail"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9798,9 +10602,10 @@ export interface operations {
             };
             cookie?: never;
         };
+        /** @description What happens to the projects the user owns */
         requestBody?: {
             content: {
-                "application/json": Record<string, never>;
+                "application/json": components["schemas"]["schema.DeleteUserRequest"];
             };
         };
         responses: {
@@ -9833,6 +10638,56 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["problemdetail.ProblemDetail"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["problemdetail.ProblemDetail"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["problemdetail.ProblemDetail"];
+                };
+            };
+        };
+    };
+    ListUserOwnedProjects: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User ID */
+                userID: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["schema.OwnedProjectListResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

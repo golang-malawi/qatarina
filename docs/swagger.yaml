@@ -30,6 +30,20 @@ components:
         type:
           type: string
       type: object
+    schema.AddProjectMemberRequest:
+      properties:
+        role:
+          enum:
+          - admin
+          - editor
+          - viewer
+          type: string
+        user_id:
+          type: integer
+      required:
+      - role
+      - user_id
+      type: object
     schema.AddProjectTestCaseTemplateRequest:
       properties:
         project_id:
@@ -625,6 +639,17 @@ components:
         tester_count:
           type: integer
       type: object
+    schema.DeleteUserRequest:
+      properties:
+        projects:
+          items:
+            $ref: '#/components/schemas/schema.OwnedProjectDecision'
+          type: array
+          uniqueItems: false
+        reason:
+          maxLength: 500
+          type: string
+      type: object
     schema.EnvironmentListResponse:
       properties:
         environments:
@@ -868,6 +893,10 @@ components:
           uniqueItems: false
         github_url:
           type: string
+        is_public:
+          description: Whether anyone signed in can view the project. Defaults to
+            public.
+          type: boolean
         name:
           type: string
         parent_project_id:
@@ -941,6 +970,45 @@ components:
         total:
           type: integer
       type: object
+    schema.OwnedProject:
+      properties:
+        candidate_new_owners:
+          items:
+            $ref: '#/components/schemas/schema.ProjectMember'
+          type: array
+          uniqueItems: false
+        other_member_count:
+          type: integer
+        project_id:
+          type: integer
+        title:
+          type: string
+      type: object
+    schema.OwnedProjectDecision:
+      properties:
+        delete_project:
+          description: |-
+            For a project where the owner is the only member: delete it instead of
+            keeping it as an inactive project.
+          type: boolean
+        new_owner_id:
+          description: |-
+            An existing admin of the project to become its owner. Only a super
+            admin deleting someone else's account sets this.
+          type: integer
+        project_id:
+          type: integer
+      required:
+      - project_id
+      type: object
+    schema.OwnedProjectListResponse:
+      properties:
+        projects:
+          items:
+            $ref: '#/components/schemas/schema.OwnedProject'
+          type: array
+          uniqueItems: false
+      type: object
     schema.PageRequest:
       type: object
     schema.Pagination:
@@ -952,11 +1020,102 @@ components:
         total:
           type: integer
       type: object
+    schema.ProjectAccessAuditEntry:
+      properties:
+        action:
+          type: string
+        actor_name:
+          type: string
+        actor_user_id:
+          type: integer
+        created_at:
+          type: string
+        id:
+          type: integer
+        new_value:
+          type: string
+        old_value:
+          type: string
+        project_id:
+          type: integer
+        reason:
+          type: string
+        target_name:
+          type: string
+        target_user_id:
+          type: integer
+      type: object
+    schema.ProjectAccessAuditListResponse:
+      properties:
+        entries:
+          items:
+            $ref: '#/components/schemas/schema.ProjectAccessAuditEntry'
+          type: array
+          uniqueItems: false
+        pagination:
+          $ref: '#/components/schemas/schema.Pagination'
+      type: object
+    schema.ProjectAccessResponse:
+      properties:
+        can_admin:
+          type: boolean
+        can_edit:
+          type: boolean
+        can_transfer_ownership:
+          type: boolean
+        can_view:
+          type: boolean
+        is_member:
+          type: boolean
+        is_owner:
+          type: boolean
+        is_public:
+          type: boolean
+        is_super_admin:
+          type: boolean
+        project_id:
+          type: integer
+        role:
+          type: string
+      type: object
     schema.ProjectListResponse:
       properties:
         projects:
           items:
             $ref: '#/components/schemas/schema.ProjectResponse'
+          type: array
+          uniqueItems: false
+      type: object
+    schema.ProjectMember:
+      properties:
+        added_by_id:
+          type: integer
+        created_at:
+          type: string
+        display_name:
+          type: string
+        email:
+          type: string
+        id:
+          type: integer
+        is_owner:
+          type: boolean
+        project_id:
+          type: integer
+        role:
+          type: string
+        updated_at:
+          type: string
+        user_deleted:
+          type: boolean
+        user_id:
+          type: integer
+      type: object
+    schema.ProjectMemberListResponse:
+      properties:
+        members:
+          items:
+            $ref: '#/components/schemas/schema.ProjectMember'
           type: array
           uniqueItems: false
       type: object
@@ -1060,6 +1219,12 @@ components:
         project_id:
           type: integer
         title:
+          type: string
+      type: object
+    schema.RemoveProjectMemberRequest:
+      properties:
+        reason:
+          maxLength: 500
           type: string
       type: object
     schema.ReportListResponse:
@@ -1584,6 +1749,16 @@ components:
           type: array
           uniqueItems: false
       type: object
+    schema.TransferProjectOwnershipRequest:
+      properties:
+        new_owner_id:
+          type: integer
+        reason:
+          maxLength: 500
+          type: string
+      required:
+      - new_owner_id
+      type: object
     schema.TransferTestCaseRequest:
       properties:
         feature_or_module:
@@ -1651,6 +1826,20 @@ components:
       type: object
     schema.UpdatePageRequest:
       type: object
+    schema.UpdateProjectMemberRoleRequest:
+      properties:
+        reason:
+          maxLength: 500
+          type: string
+        role:
+          enum:
+          - admin
+          - editor
+          - viewer
+          type: string
+      required:
+      - role
+      type: object
     schema.UpdateProjectModuleRequest:
       properties:
         code:
@@ -1691,12 +1880,15 @@ components:
         github_url:
           type: string
         id:
+          description: 'Ignored: the project in the path is the one updated'
           type: integer
         name:
           type: string
         parent_project_id:
           type: integer
         project_owner_id:
+          description: 'Deprecated: ignored. Ownership changes through the transfer-ownership
+            endpoint.'
           type: integer
         supported_runners:
           items:
@@ -1710,10 +1902,18 @@ components:
       required:
       - code
       - description
-      - id
       - name
-      - project_owner_id
       - version
+      type: object
+    schema.UpdateProjectVisibilityRequest:
+      properties:
+        is_public:
+          type: boolean
+        reason:
+          maxLength: 500
+          type: string
+      required:
+      - is_public
       type: object
     schema.UpdateTestCaseRequest:
       properties:
@@ -3360,6 +3560,78 @@ paths:
       summary: Update a Project
       tags:
       - projects
+  /v1/projects/{projectID}/access:
+    get:
+      description: Returns the signed-in user's role on the project and what it allows,
+        so clients can show only the actions that will succeed
+      operationId: GetMyProjectAccess
+      parameters:
+      - description: Project ID
+        in: path
+        name: projectID
+        required: true
+        schema:
+          type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/schema.ProjectAccessResponse'
+          description: OK
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Not Found
+      summary: What the signed-in user may do on a project
+      tags:
+      - project-access
+  /v1/projects/{projectID}/access-audit:
+    get:
+      description: Every change to who has access to the project and with what role,
+        newest first. Admins only.
+      operationId: ListProjectAccessAudit
+      parameters:
+      - description: Project ID
+        in: path
+        name: projectID
+        required: true
+        schema:
+          type: integer
+      - description: Page number, from 1
+        in: query
+        name: page
+        schema:
+          type: integer
+      - description: Entries per page, at most 100
+        in: query
+        name: pageSize
+        schema:
+          type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/schema.ProjectAccessAuditListResponse'
+          description: OK
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Forbidden
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Internal Server Error
+      summary: List a project's access audit log
+      tags:
+      - project-access
   /v1/projects/{projectID}/archive:
     post:
       description: Mark a project as archived (inactive) without deleting it
@@ -3740,6 +4012,201 @@ paths:
       summary: Update an environment
       tags:
       - environments
+  /v1/projects/{projectID}/members:
+    get:
+      description: List the people with access to a project and their roles
+      operationId: ListProjectMembers
+      parameters:
+      - description: Project ID
+        in: path
+        name: projectID
+        required: true
+        schema:
+          type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/schema.ProjectMemberListResponse'
+          description: OK
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Not Found
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Internal Server Error
+      summary: List a project's members
+      tags:
+      - project-access
+    post:
+      description: Give a user access to a project with the admin, editor or viewer
+        role. Admins only.
+      operationId: AddProjectMember
+      parameters:
+      - description: Project ID
+        in: path
+        name: projectID
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/schema.AddProjectMemberRequest'
+        description: Member to add
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/schema.ProjectMemberListResponse'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Bad Request
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Forbidden
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Conflict
+      summary: Add a member to a project
+      tags:
+      - project-access
+  /v1/projects/{projectID}/members/{userID}:
+    delete:
+      description: End a user's membership of a project. Admins can remove anyone
+        but the owner; any member can remove themselves to leave.
+      operationId: RemoveProjectMember
+      parameters:
+      - description: Project ID
+        in: path
+        name: projectID
+        required: true
+        schema:
+          type: integer
+      - description: User ID of the member
+        in: path
+        name: userID
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/schema.RemoveProjectMemberRequest'
+        description: Optional reason
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/schema.ProjectMemberListResponse'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Bad Request
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Conflict
+      summary: Remove a member from a project
+      tags:
+      - project-access
+    put:
+      description: Change a project member's role. Admins only. The owner is always
+        an admin.
+      operationId: UpdateProjectMemberRole
+      parameters:
+      - description: Project ID
+        in: path
+        name: projectID
+        required: true
+        schema:
+          type: integer
+      - description: User ID of the member
+        in: path
+        name: userID
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/schema.UpdateProjectMemberRoleRequest'
+        description: New role
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/schema.ProjectMemberListResponse'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Bad Request
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Conflict
+      summary: Change a member's role
+      tags:
+      - project-access
   /v1/projects/{projectID}/modules:
     get:
       description: Get a Modules by project
@@ -4445,6 +4912,105 @@ paths:
       summary: Get all Testers for a specific Project
       tags:
       - projects
+  /v1/projects/{projectID}/testers/{userID}:
+    delete:
+      description: Remove a tester from one project. They stay a project member. Admins
+        only.
+      operationId: RemoveProjectTester
+      parameters:
+      - description: Project ID
+        in: path
+        name: projectID
+        required: true
+        schema:
+          type: integer
+      - description: User ID of the tester
+        in: path
+        name: userID
+        required: true
+        schema:
+          type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Bad Request
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Not Found
+      summary: Remove a tester from a project
+      tags:
+      - testers
+  /v1/projects/{projectID}/testers/{userID}/role:
+    post:
+      description: Change the job role (lead, engineer, client, ...) of a tester on
+        one project. Editors and admins only.
+      operationId: UpdateProjectTesterRole
+      parameters:
+      - description: Project ID
+        in: path
+        name: projectID
+        required: true
+        schema:
+          type: integer
+      - description: User ID of the tester
+        in: path
+        name: userID
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/schema.UpdateTesterRoleRequest'
+        description: New role
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Bad Request
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Not Found
+      summary: Change a tester's role on a project
+      tags:
+      - testers
   /v1/projects/{projectID}/testers/assign:
     post:
       description: Assign multiple testers to a project
@@ -4487,6 +5053,53 @@ paths:
       summary: Assign testers to a project
       tags:
       - projects
+  /v1/projects/{projectID}/transfer-ownership:
+    post:
+      description: Make another admin of the project its owner. Only the current owner
+        or a super admin can do this; the previous owner stays an admin.
+      operationId: TransferProjectOwnership
+      parameters:
+      - description: Project ID
+        in: path
+        name: projectID
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/schema.TransferProjectOwnershipRequest'
+        description: New owner
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/schema.ProjectAccessResponse'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Bad Request
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Forbidden
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Conflict
+      summary: Transfer ownership of a project
+      tags:
+      - project-access
   /v1/projects/{projectID}/unarchive:
     post:
       description: Restore a previously archived project back to active state
@@ -4525,6 +5138,47 @@ paths:
       summary: Unarchive a Project
       tags:
       - projects
+  /v1/projects/{projectID}/visibility:
+    post:
+      description: Anyone signed in can view a public project; a private one is only
+        visible to its members. Admins only.
+      operationId: UpdateProjectVisibility
+      parameters:
+      - description: Project ID
+        in: path
+        name: projectID
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/schema.UpdateProjectVisibilityRequest'
+        description: Visibility
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/schema.ProjectAccessResponse'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Bad Request
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Forbidden
+      summary: Make a project public or private
+      tags:
+      - project-access
   /v1/projects/import:
     post:
       description: Import Projects from some source
@@ -7422,8 +8076,12 @@ paths:
       - users
   /v1/users/{userID}:
     delete:
-      description: Deactivate (soft delete) a user. The user can no longer log in
-        and is hidden from user lists.
+      description: |-
+        Deactivate (soft delete) a user. The user can no longer log in and is hidden from user lists.
+        Their project memberships end, and the projects they own are settled first: a user deleting
+        their own account must transfer projects that have other members, and may delete or keep
+        (as inactive) projects where they are the only member. A super admin deleting someone else
+        must choose a new owner from each project's admins, or becomes the owner when there is none.
       operationId: DeleteUser
       parameters:
       - description: User ID
@@ -7436,7 +8094,8 @@ paths:
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/schema.DeleteUserRequest'
+        description: What happens to the projects the user owns
       responses:
         "200":
           content:
@@ -7462,6 +8121,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/problemdetail.ProblemDetail'
           description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Conflict
         "500":
           content:
             application/json:
@@ -7545,6 +8210,41 @@ paths:
                 $ref: '#/components/schemas/problemdetail.ProblemDetail'
           description: Internal Server Error
       summary: Update a User
+      tags:
+      - users
+  /v1/users/{userID}/owned-projects:
+    get:
+      description: Projects that must be handed over or settled before the user's
+        account can be deleted, with the admins who could take each over. The user
+        themself or a super admin only.
+      operationId: ListUserOwnedProjects
+      parameters:
+      - description: User ID
+        in: path
+        name: userID
+        required: true
+        schema:
+          type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/schema.OwnedProjectListResponse'
+          description: OK
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Forbidden
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Internal Server Error
+      summary: List the projects a user owns
       tags:
       - users
   /v1/users/invite/{email}:
