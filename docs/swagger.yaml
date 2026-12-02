@@ -3488,8 +3488,7 @@ paths:
       - organizations
     post:
       description: Needs org.manage_members. You can only give a role whose permissions
-        you have, and only owners can make owners. Personal organizations have only
-        their owner.
+        you have, and only owners can make owners.
       operationId: AddOrgMember
       parameters:
       - description: Organization ID

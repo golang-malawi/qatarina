@@ -222,7 +222,7 @@ func ListOrgMembers(orgService services.OrgService, logger logging.Logger) fiber
 //
 //	@ID				AddOrgMember
 //	@Summary		Add a member to an organization
-//	@Description	Needs org.manage_members. You can only give a role whose permissions you have, and only owners can make owners. Personal organizations have only their owner.
+//	@Description	Needs org.manage_members. You can only give a role whose permissions you have, and only owners can make owners.
 //	@Tags			organizations
 //	@Accept			json
 //	@Produce		json

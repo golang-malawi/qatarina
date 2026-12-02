@@ -742,7 +742,7 @@ export interface paths {
         put?: never;
         /**
          * Add a member to an organization
-         * @description Needs org.manage_members. You can only give a role whose permissions you have, and only owners can make owners. Personal organizations have only their owner.
+         * @description Needs org.manage_members. You can only give a role whose permissions you have, and only owners can make owners.
          */
         post: operations["AddOrgMember"];
         delete?: never;

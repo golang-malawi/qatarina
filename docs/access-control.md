@@ -7,9 +7,11 @@ Who can see and change what in qatarina. Agreed in discussion
 
 - **Organizations own projects.** Every project belongs to exactly one
   organization.
-- **Everyone has a personal organization.** It holds the projects someone
-  creates for themselves, and its only member is its owner. Teams create
-  their own organizations and invite members.
+- **Everyone has a personal organization.** It is created automatically and
+  is where their projects go unless they choose another organization. It
+  works exactly like any other organization: its owner can add members and
+  give them roles. The only difference is that it can't be deleted. Teams can
+  also create organizations of their own.
 - **Members have one role in an organization.** Their role applies to every
   project of the organization.
 - **Collaborators have a role on one project.** For people outside the
@@ -99,12 +101,13 @@ and in the `permissions` table, which a test keeps in step.
   belong to the old organization.
 - **Deleting an account** settles what the account owns first:
   - When someone deletes their own account, it is blocked while they are the
-    only owner of a team with other members, or while one of their personal
-    projects has collaborators. Their other personal projects are kept as
-    inactive projects, or deleted if they choose.
-  - A super admin deleting someone else picks a new owner for each such team
-    (or becomes the owner when it has no other members), and becomes the owner
-    of the person's personal organization.
+    only owner of an organization with other members (a team, or their
+    personal organization once they added people), or while one of their
+    personal projects has collaborators. Otherwise their personal projects
+    are kept as inactive projects, or deleted if they choose.
+  - A super admin deleting someone else picks a new owner from the members of
+    each such organization. When nobody else is in it, the super admin
+    becomes its owner.
 
   Memberships and collaborations end but are kept for history.
 - **Every change is audited.** Members, roles, collaborators, visibility and
