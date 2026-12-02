@@ -35,26 +35,46 @@ type projectServiceImpl struct {
 	db            *dbsqlc.Queries
 	logger        logging.Logger
 	moduleService ModuleService
+	rawDB         *sql.DB
+	accessService AccessService
 }
 
-func NewProjectService(db *dbsqlc.Queries, logger logging.Logger, moduleService ModuleService) ProjectService {
+func NewProjectService(rawDB *sql.DB, db *dbsqlc.Queries, logger logging.Logger, moduleService ModuleService, accessService AccessService) ProjectService {
 	return &projectServiceImpl{
 		name:          "projects-service",
 		db:            db,
 		logger:        logger,
 		moduleService: moduleService,
+		rawDB:         rawDB,
+		accessService: accessService,
 	}
 }
 
 // Create implements ProjectService.
 func (s *projectServiceImpl) Create(ctx context.Context, request *schema.NewProjectRequest) (*dbsqlc.Project, error) {
-	projectID, err := s.db.CreateProject(context.Background(), dbsqlc.CreateProjectParams{
+	// New projects are public unless the creator asks for a private one
+	isPublic := true
+	if request.IsPublic != nil {
+		isPublic = *request.IsPublic
+	}
+
+	// The project and its creator's admin membership are created together, so
+	// a project never exists without an admin
+	tx, err := s.rawDB.BeginTx(ctx, nil)
+	if err != nil {
+		s.logger.Error(s.name, "failed to start transaction", "error", err)
+		return nil, err
+	}
+	defer tx.Rollback() //nolint:errcheck
+	txQueries := s.db.WithTx(tx)
+
+	projectID, err := txQueries.CreateProject(ctx, dbsqlc.CreateProjectParams{
 		Title:                   request.Name,
 		Code:                    request.Code,
 		Description:             request.Description,
 		Version:                 common.NullString(request.Version),
 		IsActive:                common.TrueNullBool(),
-		IsPublic:                common.TrueNullBool(),
+		IsPublic:                common.NewNullBool(isPublic),
 		WebsiteUrl:              common.NullString(request.WebsiteURL),
 		GithubUrl:               common.NullString(request.GitHubURL),
 		OwnerUserID:             int32(request.ProjectOwnerID),
@@ -65,6 +85,14 @@ func (s *projectServiceImpl) Create(ctx context.Context, request *schema.NewProj
 	})
 	if err != nil {
 		s.logger.Error(s.name, "failed to create project", "error", err)
+		return nil, err
+	}
+	if err := s.accessService.AddCreatorAsAdmin(ctx, txQueries, int64(projectID), request.ProjectOwnerID); err != nil {
+		s.logger.Error(s.name, "failed to add project creator as admin", "projectID", projectID, "error", err)
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		s.logger.Error(s.name, "failed to commit new project", "error", err)
 		return nil, err
 	}
 
@@ -141,7 +169,16 @@ func (s *projectServiceImpl) FindByID(ctx context.Context, projectID int64) (*db
 
 // Update implements ProjectService.
 func (s *projectServiceImpl) Update(ctx context.Context, request schema.UpdateProjectRequest) (bool, error) {
-	_, err := s.db.UpdateProject(ctx, dbsqlc.UpdateProjectParams{
+	existing, err := s.db.GetProject(ctx, int32(request.ID))
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return false, ErrNotFound
+		}
+		return false, err
+	}
+	// Ownership only changes through a transfer, which is checked and
+	// audited, so an update keeps the current owner
+	_, err = s.db.UpdateProject(ctx, dbsqlc.UpdateProjectParams{
 		ID:                      int32(request.ID),
 		Title:                   request.Name,
 		Code:                    request.Code,
@@ -149,7 +186,7 @@ func (s *projectServiceImpl) Update(ctx context.Context, request schema.UpdatePr
 		WebsiteUrl:              common.NullString(request.WebsiteURL),
 		Version:                 common.NullString(request.Version),
 		GithubUrl:               common.NullString(request.GitHubURL),
-		OwnerUserID:             int32(request.ProjectOwnerID),
+		OwnerUserID:             existing.OwnerUserID,
 		ParentProjectID:         common.NewNullInt32(int32(request.ParentProjectID)),
 		AutomatedTestingEnabled: request.AutomatedTestingEnabled,
 		SupportedRunners:        request.SupportedRunners,

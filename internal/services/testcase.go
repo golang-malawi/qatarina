@@ -76,7 +76,8 @@ type TestCaseService interface {
 	// fields are ignored)
 	FindInboxNavigation(ctx context.Context, params *schema.InboxFilterParams, testCaseID string, testPlanID int64) (*schema.InboxNavigationResponse, error)
 	// CountUnseenAssignedToUser counts open test cases in the user's inbox that they have not viewed yet
-	CountUnseenAssignedToUser(ctx context.Context, userID int64) (int64, error)
+	// projects limits the count to those projects; nil counts every project.
+	CountUnseenAssignedToUser(ctx context.Context, userID int64, projects []int32) (int64, error)
 	// MarkAssignedAsViewed marks a test case in a test plan in the user's inbox as viewed, or in
 	// every test plan with testPlanID 0
 	MarkAssignedAsViewed(ctx context.Context, userID int64, testCaseID string, testPlanID int64) error
@@ -141,6 +142,8 @@ type TestCaseQueryParams struct {
 	Suggested *bool
 	Module    string
 	Priority  string
+	// Projects to search in; nil searches every project
+	Projects *ProjectFilter
 }
 
 var _ TestCaseService = &testCaseServiceImpl{}
@@ -410,6 +413,12 @@ func (t *testCaseServiceImpl) FindAllPaged(ctx context.Context, params TestCaseQ
 	} else {
 		// Default: exclude suggested cases
 		conditions = append(conditions, "(suggested IS NULL OR suggested = false)")
+	}
+
+	if params.Projects != nil && !params.Projects.All {
+		conditions = append(conditions, fmt.Sprintf("project_id = ANY($%d::int[])", argPos))
+		args = append(args, pq.Array(params.Projects.IDList()))
+		argPos++
 	}
 
 	whereClause := strings.Join(conditions, " AND ")
@@ -875,8 +884,11 @@ func (t *testCaseServiceImpl) FindAssignedToUserByID(ctx context.Context, userID
 	}, nil
 }
 
-func (t *testCaseServiceImpl) CountUnseenAssignedToUser(ctx context.Context, userID int64) (int64, error) {
-	count, err := t.queries.TestCaseCountUnseenByAssignedUser(ctx, userID)
+func (t *testCaseServiceImpl) CountUnseenAssignedToUser(ctx context.Context, userID int64, projects []int32) (int64, error) {
+	count, err := t.queries.TestCaseCountUnseenByAssignedUser(ctx, dbsqlc.TestCaseCountUnseenByAssignedUserParams{
+		UserID:   userID,
+		Projects: projects,
+	})
 	if err != nil {
 		return 0, fmt.Errorf("failed to count unseen assigned test cases: %w", err)
 	}

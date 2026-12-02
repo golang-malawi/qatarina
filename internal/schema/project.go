@@ -16,18 +16,22 @@ type NewProjectRequest struct {
 	ParentProjectID         int64                `json:"parent_project_id,omitempty"`
 	Environments            []EnvironmentRequest `json:"environments,omitempty"`
 	AutomatedTestingEnabled bool                 `json:"automated_testing_enabled"`
-	SupportedRunners        []string             `json:"supported_runners,omitempty"`
+	// Whether anyone signed in can view the project. Defaults to public.
+	IsPublic         *bool    `json:"is_public,omitempty"`
+	SupportedRunners []string `json:"supported_runners,omitempty"`
 }
 
 type UpdateProjectRequest struct {
-	ID                      int64                `json:"id" validate:"required"`
-	Name                    string               `json:"name" validate:"required"`
-	Code                    string               `json:"code" validate:"required,min=3,max=10"`
-	Description             string               `json:"description" validate:"required"`
-	WebsiteURL              string               `json:"website_url,omitempty" validate:"omitempty,url"`
-	Version                 string               `json:"version" validate:"required"`
-	GitHubURL               string               `json:"github_url,omitempty" validate:""`
-	ProjectOwnerID          int64                `json:"project_owner_id,omitempty" validate:"required"`
+	// Ignored: the project in the path is the one updated
+	ID          int64  `json:"id"`
+	Name        string `json:"name" validate:"required"`
+	Code        string `json:"code" validate:"required,min=3,max=10"`
+	Description string `json:"description" validate:"required"`
+	WebsiteURL  string `json:"website_url,omitempty" validate:"omitempty,url"`
+	Version     string `json:"version" validate:"required"`
+	GitHubURL   string `json:"github_url,omitempty" validate:""`
+	// Deprecated: ignored. Ownership changes through the transfer-ownership endpoint.
+	ProjectOwnerID          int64                `json:"project_owner_id,omitempty"`
 	ParentProjectID         int64                `json:"parent_project_id,omitempty"`
 	Environments            []EnvironmentRequest `json:"environments,omitempty"`
 	AutomatedTestingEnabled bool                 `json:"automated_testing_enabled"`
