@@ -24,11 +24,10 @@ export const projectCreationFields: FieldConfig[] = [
   }),
   createFieldConfig('visibility', 'Visibility', 'select', {
     options: [
-      { value: 'public', label: 'Public: anyone signed in can view it' },
-      { value: 'private', label: 'Private: only members can see it' },
+      { value: 'public', label: 'Public' },
+      { value: 'private', label: 'Private' },
     ],
     defaultValue: 'public',
-    helperText: 'Only members can change a project. You can change this later in the project settings.',
   }),
 
   {

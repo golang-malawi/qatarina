@@ -53,7 +53,6 @@ function ProjectAccessPage() {
     <Box p={6}>
       <PageHeaderCard
         title={t("access.project.title")}
-        description={t("access.project.description")}
         icon={FiShield}
         badges={
           <Badge colorPalette={access.isPublic ? "green" : "orange"} variant="subtle">
@@ -95,11 +94,8 @@ function OrgSummary({
   const { t } = useTranslation();
   return (
     <Box border="sm" borderColor="border.subtle" borderRadius="lg" p={4} bg="bg.surface">
-      <Text fontWeight="semibold" mb={1}>
+      <Text fontWeight="semibold" mb={2}>
         {isPersonal ? t("access.project.personal_org", { name: orgName }) : t("access.project.team_org", { name: orgName })}
-      </Text>
-      <Text fontSize="sm" color="fg.muted" mb={2}>
-        {t("access.project.org_explainer")}
       </Text>
       <HStack gap={3} wrap="wrap">
         {orgRole && <Badge variant="subtle">{t("access.your_org_role", { role: orgRole })}</Badge>}
@@ -164,11 +160,8 @@ function AddCollaborator({
 
   return (
     <Box border="sm" borderColor="border.subtle" borderRadius="lg" p={4} bg="bg.surface">
-      <Text fontWeight="semibold" mb={1}>
+      <Text fontWeight="semibold" mb={3}>
         {t("access.collaborators.add_title")}
-      </Text>
-      <Text fontSize="sm" color="fg.muted" mb={3}>
-        {t("access.collaborators.add_description")}
       </Text>
       <Flex gap={3} direction={{ base: "column", md: "row" }}>
         <UserSelect value={userId} onChange={setUserId} excludeIds={collaborators.map((c) => c.user_id)} />

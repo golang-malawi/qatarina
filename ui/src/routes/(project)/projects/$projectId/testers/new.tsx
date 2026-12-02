@@ -108,9 +108,6 @@ function AddTesterPage() {
       <Heading size="lg" mb={4} color="fg.heading">
         {t("testers.new.title")}
       </Heading>
-      <Text mb={4} color="fg.muted">
-        {t("testers.new.members_only")}
-      </Text>
       <DynamicForm
         schema={schema}
         fields={fields}

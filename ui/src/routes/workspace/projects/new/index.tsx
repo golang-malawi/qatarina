@@ -34,7 +34,6 @@ function CreateProject() {
       name: "org_id",
       label: t("projects.create_org.label"),
       type: "select",
-      helperText: t("projects.create_org.help"),
       options: orgs.map((o) => ({
         value: String(o.id),
         label: o.is_personal ? t("organizations.personal_name", { name: o.name }) : o.name ?? "",

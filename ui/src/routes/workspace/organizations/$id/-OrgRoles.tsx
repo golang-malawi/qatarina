@@ -237,9 +237,6 @@ function RoleEditor({
           <Field.Label>{t("organizations.roles.description_label")}</Field.Label>
           <Input value={description} onChange={(e) => setDescription(e.target.value)} maxLength={500} />
         </Field.Root>
-        <Text fontSize="sm" color="fg.muted">
-          {t("organizations.roles.grant_hint")}
-        </Text>
         {groupPermissions(catalog).map(([group, perms]) => (
           <Box key={group}>
             <Text fontWeight="semibold" fontSize="sm" mb={1}>

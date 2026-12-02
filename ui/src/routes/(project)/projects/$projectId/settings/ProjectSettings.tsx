@@ -46,10 +46,7 @@ export function ProjectSettings({ projectId }: { projectId: string }) {
         {/* Visibility */}
         {canManageAccess && (
           <Box>
-            <Heading size="md" mb={2}>{t("projects.settings.visibility.title")}</Heading>
-            <Text mb={4} color="gray.600">
-              {t("projects.settings.visibility.description")}
-            </Text>
+            <Heading size="md" mb={4}>{t("projects.settings.visibility.title")}</Heading>
             <VisibilityControls projectId={projectId} isPublic={access.isPublic} />
           </Box>
         )}
@@ -84,10 +81,7 @@ export function ProjectSettings({ projectId }: { projectId: string }) {
         {/* Move to another organization */}
         {canTransfer && (
           <Box pt={4}>
-            <Heading size="md" mb={2}>{t("projects.settings.transfer.title")}</Heading>
-            <Text mb={4} color="gray.600">
-              {t("projects.settings.transfer.description", { name: access.orgName })}
-            </Text>
+            <Heading size="md" mb={4}>{t("projects.settings.transfer.title")}</Heading>
             <TransferProject projectId={projectId} currentOrgId={access.orgId} />
           </Box>
         )}

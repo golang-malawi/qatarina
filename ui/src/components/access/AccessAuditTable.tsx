@@ -27,12 +27,9 @@ export function AccessAuditTable({
 
   return (
     <Box>
-      <Heading size="md" mb={1}>
+      <Heading size="md" mb={3}>
         {t("access.audit.title")}
       </Heading>
-      <Text fontSize="sm" color="fg.muted" mb={3}>
-        {t("access.audit.description")}
-      </Text>
       {isPending ? (
         <Text color="fg.muted">{t("access.loading")}</Text>
       ) : isError ? (
