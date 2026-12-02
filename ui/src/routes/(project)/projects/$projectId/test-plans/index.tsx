@@ -26,6 +26,7 @@ import {
   IconX,
 } from "@tabler/icons-react";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { ExperimentalBadge } from "@/components/ui/experimental-badge";
 import { MetricCard } from "@/components/ui/metric-card";
 import {
   EmptyState,
@@ -272,23 +273,6 @@ function ListProjectTestPlans() {
                     <Flex wrap="wrap" gap={2}>
                       {hasId ? (
                         <Link
-                          to="/projects/$projectId/test-plans/$testPlanID/execute"
-                          params={{ projectId, testPlanID }}
-                        >
-                          <Button variant="outline" colorPalette="green" size="sm">
-                            <IconPlayerPlay />
-                            {t("test_plans.start_session")}
-                          </Button>
-                        </Link>
-                      ) : (
-                        <Button variant="outline" colorPalette="green" size="sm" disabled>
-                          <IconPlayerPlay />
-                          {t("test_plans.start_session")}
-                        </Button>
-                      )}
-
-                      {hasId ? (
-                        <Link
                           to="/projects/$projectId/test-plans/$testPlanID"
                           params={{ projectId, testPlanID }}
                         >
@@ -301,6 +285,26 @@ function ListProjectTestPlans() {
                         <Button variant="outline" colorPalette="brand" size="sm" disabled>
                           <IconListCheck />
                           {t("test_plans.view_plan")}
+                        </Button>
+                      )}
+
+                      {/* Automated execution waits on the test runner, so it comes after the main actions */}
+                      {hasId ? (
+                        <Link
+                          to="/projects/$projectId/test-plans/$testPlanID/execute"
+                          params={{ projectId, testPlanID }}
+                        >
+                          <Button variant="ghost" colorPalette="gray" size="sm">
+                            <IconPlayerPlay />
+                            {t("test_plans.start_session")}
+                            <ExperimentalBadge />
+                          </Button>
+                        </Link>
+                      ) : (
+                        <Button variant="ghost" colorPalette="gray" size="sm" disabled>
+                          <IconPlayerPlay />
+                          {t("test_plans.start_session")}
+                          <ExperimentalBadge />
                         </Button>
                       )}
 

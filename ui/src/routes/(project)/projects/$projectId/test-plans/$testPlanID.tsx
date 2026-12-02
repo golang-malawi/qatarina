@@ -46,6 +46,7 @@ import { openReportInNewTab, saveReportFile } from "@/services/ReportService";
 import { getTestRunsByPlan } from "@/services/TestRunService";
 import { countOpenTestRuns } from "@/lib/test-runs";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { ExperimentalBadge } from "@/components/ui/experimental-badge";
 import { MetricCard } from "@/components/ui/metric-card";
 import { toaster } from "@/components/ui/toaster";
 import { ErrorState, LoadingState } from "@/components/ui/page-states";
@@ -71,6 +72,8 @@ type NavItem = {
     | "/projects/$projectId/test-plans/$testPlanID/testers"
     | "/projects/$projectId/test-plans/$testPlanID/comments";
   exact?: boolean;
+  // Shown with an Experimental badge, for features that are not fully built yet
+  experimental?: boolean;
 };
 
 export const Route = createFileRoute(
@@ -165,11 +168,12 @@ function ViewTestPlan() {
 
   const navItems: NavItem[] = [
     { label: t("test_plans.nav.overview"), path: "/projects/$projectId/test-plans/$testPlanID", exact: true },
-    { label: t("test_plans.nav.execute"), path: "/projects/$projectId/test-plans/$testPlanID/execute" },
     { label: t("test_plans.nav.test_cases"), path: "/projects/$projectId/test-plans/$testPlanID/test-cases" },
     { label: t("test_plans.nav.test_runs"), path: "/projects/$projectId/test-plans/$testPlanID/test-runs" },
     { label: t("test_plans.nav.testers"), path: "/projects/$projectId/test-plans/$testPlanID/testers" },
     { label: t("test_plans.nav.comments"), path: "/projects/$projectId/test-plans/$testPlanID/comments" },
+    // Last, as automated execution waits on the test runner
+    { label: t("test_plans.nav.execute"), path: "/projects/$projectId/test-plans/$testPlanID/execute", experimental: true },
   ];
 
   if (isLoading) return <LoadingState label={t("test_plans.loading")} />;
@@ -261,12 +265,6 @@ function ViewTestPlan() {
         }
         actions={
           <HStack gap={2} flexWrap="wrap">
-            <Link to="/projects/$projectId/test-plans/$testPlanID/execute" params={{ projectId, testPlanID }}>
-              <Button colorPalette="brand" variant="outline">
-                <IconPlayerPlay />
-                {t("test_plans.execute")}
-              </Button>
-            </Link>
             {reportId && (
               <>
                 <Button colorPalette="blue" variant="outline" onClick={() => handleReportAction("view")}>
@@ -423,6 +421,14 @@ function ViewTestPlan() {
                 )}
               </ConfirmDialog>
             )}
+            {/* Last, as automated execution waits on the test runner */}
+            <Link to="/projects/$projectId/test-plans/$testPlanID/execute" params={{ projectId, testPlanID }}>
+              <Button colorPalette="gray" variant="ghost">
+                <IconPlayerPlay />
+                {t("test_plans.execute")}
+                <ExperimentalBadge />
+              </Button>
+            </Link>
           </HStack>
         }
       />
@@ -526,6 +532,7 @@ function ViewTestPlan() {
                     size="sm"
                   >
                     {item.label}
+                    {item.experimental && <ExperimentalBadge />}
                   </Button>
                 </Link>
               );
