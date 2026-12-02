@@ -26,6 +26,7 @@
   "test_cases.header_description": "Manage Test Cases and assign test cases to test plans",
   "test_cases.create_new": "Create New",
   "test_cases.import_from_excel": "Import from Excel",
+  "test_cases.import_hint": "To import from Excel, open a project",
   "test_cases.search_placeholder": "Search test cases",
   "test_cases.view": "View",
   "test_cases.edit": "Edit",

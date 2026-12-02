@@ -3,7 +3,7 @@ import {
   findTestCaseAllQueryOptions,
   TestCaseListQueryParams,
 } from "@/data/queries/test-cases";
-import { Button, Flex, Heading, HStack } from "@chakra-ui/react";
+import { Button, Flex, Heading, HStack, Text } from "@chakra-ui/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
@@ -63,9 +63,11 @@ function TestCasePage() {
           <Link to="/workspace/test-cases/new">
             <Button colorPalette="brand">{t("test_cases.create_new")}</Button>
           </Link>
-          <Button colorPalette="success">
-            {t("test_cases.import_from_excel")}
-          </Button>
+          <Link to="/workspace/projects">
+            <Text color="fg.muted" textDecoration="underline">
+              {t("test_cases.import_hint")}
+            </Text>
+          </Link>
         </HStack>
       </Flex>
 
