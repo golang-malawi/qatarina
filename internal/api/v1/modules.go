@@ -8,6 +8,7 @@ import (
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/golang-malawi/qatarina/internal/common"
+	"github.com/golang-malawi/qatarina/internal/database/dbsqlc"
 	"github.com/golang-malawi/qatarina/internal/logging"
 	"github.com/golang-malawi/qatarina/internal/logging/loggedmodule"
 	"github.com/golang-malawi/qatarina/internal/schema"
@@ -101,7 +102,7 @@ func GetOneModule(module services.ModuleService, logger logging.Logger) fiber.Ha
 //	@Failure		400			{object}	problemdetail.ProblemDetail
 //	@Failure		500			{object}	problemdetail.ProblemDetail
 //	@Router			/v1/modules [get]
-func GetAllModules(moduleService services.ModuleService, logger logging.Logger) fiber.Handler {
+func GetAllModules(moduleService services.ModuleService, accessService services.AccessService, logger logging.Logger) fiber.Handler {
 	return func(ctx *fiber.Ctx) error {
 		modules, err := moduleService.GetAll(context.Background())
 		if err != nil {
@@ -111,6 +112,12 @@ func GetAllModules(moduleService services.ModuleService, logger logging.Logger) 
 			logger.Error(loggedmodule.ApiModules, "faild to get modules", "error", err)
 			return problemdetail.ServerErrorProblem(ctx, "failed to process request")
 		}
+		filter, err := visibleProjects(ctx, accessService)
+		if err != nil {
+			logger.Error(loggedmodule.ApiModules, "failed to load visible projects", "error", err)
+			return problemdetail.ServerErrorProblem(ctx, "failed to process request")
+		}
+		modules = onlyVisible(modules, filter, func(m dbsqlc.Module) int64 { return int64(m.ProjectID) })
 		return ctx.JSON(fiber.Map{
 			"modules": modules,
 		})

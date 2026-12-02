@@ -226,17 +226,23 @@ func InviteUser(userSevice services.UserService) fiber.Handler {
 //	@ID				DeleteUser
 //	@Summary		Deactivate a user
 //	@Description	Deactivate (soft delete) a user. The user can no longer log in and is hidden from user lists.
+//	@Description	Their project memberships end, and the projects they own are settled first: a user deleting
+//	@Description	their own account must transfer projects that have other members, and may delete or keep
+//	@Description	(as inactive) projects where they are the only member. A super admin deleting someone else
+//	@Description	must choose a new owner from each project's admins, or becomes the owner when there is none.
 //	@Tags			users
 //	@Accept			json
 //	@Produce		json
-//	@Param			userID	path		string	true	"User ID"
+//	@Param			userID	path		string					true	"User ID"
+//	@Param			request	body		schema.DeleteUserRequest	false	"What happens to the projects the user owns"
 //	@Success		200		{object}	interface{}
 //	@Failure		400		{object}	problemdetail.ProblemDetail
 //	@Failure		403		{object}	problemdetail.ProblemDetail
 //	@Failure		404		{object}	problemdetail.ProblemDetail
+//	@Failure		409		{object}	problemdetail.ProblemDetail
 //	@Failure		500		{object}	problemdetail.ProblemDetail
 //	@Router			/v1/users/{userID} [delete]
-func DeleteUser(userService services.UserService, logger logging.Logger) fiber.Handler {
+func DeleteUser(accessService services.AccessService, logger logging.Logger) fiber.Handler {
 	return func(c *fiber.Ctx) error {
 		userIDParam := c.Params("userID")
 		userID, err := strconv.Atoi(userIDParam)
@@ -245,26 +251,29 @@ func DeleteUser(userService services.UserService, logger logging.Logger) fiber.H
 			return problemdetail.BadRequest(c, "failed to process request id")
 		}
 
-		// Only the account owner or a super admin may deactivate an account.
-		callerID := authutil.GetAuthUserID(c)
-		if callerID != int64(userID) {
-			caller, err := userService.GetOne(c.Context(), int32(callerID))
-			if err != nil {
-				logger.Error("apiv1:users", "failed to load calling user", "callerID", callerID, "error", err)
-				return problemdetail.ServerErrorProblem(c, "failed to verify permissions")
-			}
-			if !caller.IsSuperAdmin {
-				return problemdetail.Forbidden(c, "only the account owner or a super admin can deactivate this user")
+		var request schema.DeleteUserRequest
+		if len(c.Body()) > 0 {
+			if _, err := common.ParseBodyThenValidate(c, &request); err != nil {
+				return problemdetail.ValidationErrors(c, "invalid data in the request", err)
 			}
 		}
 
-		err = userService.Delete(c.Context(), int32(userID))
+		// Only the account owner or a super admin may deactivate an account;
+		// the access service checks it along with the owned projects.
+		callerID := authutil.GetAuthUserID(c)
+		err = accessService.DeleteUser(c.Context(), callerID, int64(userID), &request)
 		if err != nil {
-			if errors.Is(err, services.ErrNotFound) {
+			var ruleErr *services.AccessRuleError
+			switch {
+			case errors.As(err, &ruleErr):
+				return problemdetail.Conflict(c, ruleErr.Message)
+			case errors.Is(err, services.ErrForbidden):
+				return problemdetail.Forbidden(c, "only the account owner or a super admin can deactivate this user")
+			case errors.Is(err, services.ErrNotFound):
 				return problemdetail.NotFound(c, "user not found or already deactivated")
 			}
 			logger.Error("apiv1:users", "failed to delete user", "error", err)
-			return problemdetail.BadRequest(c, "failed to delete user")
+			return problemdetail.ServerErrorProblem(c, "failed to delete user")
 		}
 
 		return c.JSON(fiber.Map{

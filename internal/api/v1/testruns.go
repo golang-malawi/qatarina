@@ -12,6 +12,7 @@ import (
 	"github.com/golang-malawi/qatarina/internal/api/authutil"
 	"github.com/golang-malawi/qatarina/internal/common"
 	"github.com/golang-malawi/qatarina/internal/config"
+	"github.com/golang-malawi/qatarina/internal/database/dbsqlc"
 	"github.com/golang-malawi/qatarina/internal/logging"
 	"github.com/golang-malawi/qatarina/internal/logging/loggedmodule"
 	"github.com/golang-malawi/qatarina/internal/runnerclient"
@@ -32,13 +33,19 @@ import (
 //	@Failure		400	{object}	problemdetail.ProblemDetail
 //	@Failure		500	{object}	problemdetail.ProblemDetail
 //	@Router			/v1/test-runs [get]
-func ListTestRuns(testRunService services.TestRunService, logger logging.Logger) fiber.Handler {
+func ListTestRuns(testRunService services.TestRunService, accessService services.AccessService, logger logging.Logger) fiber.Handler {
 	return func(c *fiber.Ctx) error {
 		testRuns, err := testRunService.FindAll(context.Background())
 		if err != nil {
 			logger.Error(loggedmodule.ApiTestRuns, "failed to list test runs")
 			return problemdetail.ServerErrorProblem(c, "failed to fetch test runs")
 		}
+		filter, err := visibleProjects(c, accessService)
+		if err != nil {
+			logger.Error(loggedmodule.ApiTestRuns, "failed to load visible projects", "error", err)
+			return problemdetail.ServerErrorProblem(c, "failed to fetch test runs")
+		}
+		testRuns = onlyVisible(testRuns, filter, func(r dbsqlc.TestRun) int64 { return int64(r.ProjectID) })
 		return c.JSON(fiber.Map{
 			"test_runs": testRuns,
 		})

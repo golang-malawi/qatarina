@@ -34,12 +34,17 @@ import (
 //	@Failure		400	{object}	problemdetail.ProblemDetail
 //	@Failure		500	{object}	problemdetail.ProblemDetail
 //	@Router			/v1/projects [get]
-func ListProjects(projectService services.ProjectService) fiber.Handler {
+func ListProjects(projectService services.ProjectService, accessService services.AccessService) fiber.Handler {
 	return func(ctx *fiber.Ctx) error {
 		projects, err := projectService.FindAll(context.Background())
 		if err != nil {
 			return problemdetail.ServerErrorProblem(ctx, "failed to process request")
 		}
+		filter, err := visibleProjects(ctx, accessService)
+		if err != nil {
+			return problemdetail.ServerErrorProblem(ctx, "failed to process request")
+		}
+		projects = onlyVisible(projects, filter, func(p dbsqlc.Project) int64 { return int64(p.ID) })
 		return ctx.JSON(fiber.Map{
 			"projects": schema.NewProjectResponseList(projects),
 		})
@@ -58,7 +63,7 @@ func ListProjects(projectService services.ProjectService) fiber.Handler {
 //	@Failure		400	{object}	problemdetail.ProblemDetail
 //	@Failure		500	{object}	problemdetail.ProblemDetail
 //	@Router			/v1/projects/query [get]
-func SearchProjects(projectService services.ProjectService, logger logging.Logger) fiber.Handler {
+func SearchProjects(projectService services.ProjectService, accessService services.AccessService, logger logging.Logger) fiber.Handler {
 	return func(q *fiber.Ctx) error {
 		keyword := q.Query("keyword", "")
 		if keyword == "" {
@@ -74,8 +79,13 @@ func SearchProjects(projectService services.ProjectService, logger logging.Logge
 			logger.Error("error searching a project", "error", err)
 			return problemdetail.ServerErrorProblem(q, "failed to search project")
 		}
+		filter, err := visibleProjects(q, accessService)
+		if err != nil {
+			logger.Error("failed to load visible projects", "error", err)
+			return problemdetail.ServerErrorProblem(q, "failed to search project")
+		}
 
-		return q.JSON(projects)
+		return q.JSON(onlyVisible(projects, filter, func(p dbsqlc.Project) int64 { return int64(p.ID) }))
 	}
 }
 
@@ -325,8 +335,15 @@ func UpdateProject(projectService services.ProjectService, logger logging.Logger
 			logger.Error("projectsv1", "failed to parse request data", "error", err)
 			return problemdetail.BadRequest(c, "failed to parse data in request")
 		}
+		// The path names the project the caller was authorized for; an ID in
+		// the body must not redirect the update to another project
+		projectID, err := common.ParseIDFromCtx(c, "projectID")
+		if err != nil {
+			return problemdetail.BadRequest(c, "invalid parameter for projectID")
+		}
+		request.ID = projectID
 
-		_, err := projectService.Update(c.Context(), *request)
+		_, err = projectService.Update(c.Context(), *request)
 		if err != nil {
 			logger.Error("projectsv1", "failed to process request", "error", err)
 			return problemdetail.ServerErrorProblem(c, "failed to process request")

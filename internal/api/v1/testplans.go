@@ -31,13 +31,19 @@ import (
 //	@Failure		400	{object}	problemdetail.ProblemDetail
 //	@Failure		500	{object}	problemdetail.ProblemDetail
 //	@Router			/v1/test-plans [get]
-func ListTestPlans(testPlanService services.TestPlanService, logger logging.Logger) fiber.Handler {
+func ListTestPlans(testPlanService services.TestPlanService, accessService services.AccessService, logger logging.Logger) fiber.Handler {
 	return func(c *fiber.Ctx) error {
 		testPlans, err := testPlanService.FindAll(c.Context())
 		if err != nil {
 			logger.Error(loggedmodule.ApiTestPlans, "failed to fetch test plans", "error", err)
 			return problemdetail.ServerErrorProblem(c, "failed to fetch test plans")
 		}
+		filter, err := visibleProjects(c, accessService)
+		if err != nil {
+			logger.Error(loggedmodule.ApiTestPlans, "failed to load visible projects", "error", err)
+			return problemdetail.ServerErrorProblem(c, "failed to fetch test plans")
+		}
+		testPlans = onlyVisible(testPlans, filter, func(p schema.TestPlanResponseItem) int64 { return int64(p.ProjectID) })
 		return c.JSON(schema.TestPlanListResponse{
 			TestPlans: testPlans,
 		})

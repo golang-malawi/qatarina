@@ -16,6 +16,7 @@ type API struct {
 	app                     *fiber.App
 	Config                  *config.Config
 	RiverClient             *river.Client[pgx.Tx]
+	AccessService           services.AccessService
 	AuthService             services.AuthService
 	UserService             services.UserService
 	ProjectsService         services.ProjectService
@@ -43,17 +44,19 @@ func NewAPI(config *config.Config, fs afero.Fs) *API {
 	logger := logging.NewFromConfig(&config.Logging)
 
 	moduleService := services.NewModuleService(dbConn, config.Platform.GetMaxModuleDepth())
-	projectService := services.NewProjectService(dbConn, logger, moduleService)
+	accessService := services.NewAccessService(rawDB.DB, dbConn, logger)
+	projectService := services.NewProjectService(rawDB.DB, dbConn, logger, moduleService, accessService)
 	environmentService := services.NewEnvironmentService(dbConn)
 	reportService := services.NewReportService(rawDB.DB, dbConn, logger, config.Reports.GetDir())
 
 	return &API{
-		logger:                  logger,
+		logger: logger,
 		app: fiber.New(fiber.Config{
 			// Leaves room for 10MB comment screenshots plus multipart overhead
 			BodyLimit: 12 * 1024 * 1024,
 		}),
 		Config:                  config,
+		AccessService:           accessService,
 		AuthService:             services.NewAuthService(&config.Auth, dbConn, logger),
 		ProjectsService:         projectService,
 		TestCasesService:        services.NewTestCaseService(rawDB.DB, dbConn, logger),
