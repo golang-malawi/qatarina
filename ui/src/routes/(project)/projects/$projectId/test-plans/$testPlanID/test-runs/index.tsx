@@ -17,7 +17,13 @@ import {
 } from "@chakra-ui/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useLocation } from "@tanstack/react-router";
-import { IconSearch, IconX, IconPaperclip, IconDownload } from "@tabler/icons-react";
+import {
+  IconSearch,
+  IconX,
+  IconPaperclip,
+  IconDownload,
+  IconListDetails,
+} from "@tabler/icons-react";
 import {
   EmptyState,
   ErrorState,
@@ -26,6 +32,9 @@ import {
 import { toaster } from "@/components/ui/toaster";
 import { FilterSelect } from "@/components/ui/filter-select";
 import { MarkdownChecklist } from "@/components/MarkdownChecklist";
+import { TestCaseDetailsDrawer } from "@/components/TestCaseDetailsDrawer";
+import { findTestCaseByIdQueryOptions } from "@/data/queries/test-cases";
+import { useProjectQuery } from "@/services/ProjectService";
 import type { components } from "@/lib/api/v1";
 import { formatHumanDateTime } from "@/lib/date-time";
 import {
@@ -89,6 +98,8 @@ function TestPlanTestRunsPage() {
       replace: true,
     });
   const [closingRunId, setClosingRunId] = useState<string | null>(null);
+  // The run whose test case is open in the details drawer
+  const [detailsRun, setDetailsRun] = useState<TestRunItem | null>(null);
   const queryClient = useQueryClient();
 
   const { data, isLoading, error, refetch } = useQuery({
@@ -103,6 +114,18 @@ function TestPlanTestRunsPage() {
     { params: { path: { projectID: projectId } } }
   );
   const environments = envData?.environments ?? [];
+  const { data: project } = useProjectQuery(projectId);
+
+  // The run only carries the test case's id and title, so the drawer loads the rest
+  const detailsTestCaseId = detailsRun?.test_case_id ?? "";
+  const {
+    data: detailsTestCase,
+    isLoading: isDetailsLoading,
+    isError: isDetailsError,
+  } = useQuery({
+    ...findTestCaseByIdQueryOptions(detailsTestCaseId),
+    enabled: detailsTestCaseId !== "",
+  });
 
   const allRuns = useMemo(() => {
     const runs = data?.test_runs;
@@ -425,25 +448,50 @@ function TestPlanTestRunsPage() {
                       attachmentCount={run.attachment_count}
                     />
 
-                    {!run.is_closed && runId && (
-                      <Button
-                        alignSelf="start"
-                        size="sm"
-                        variant="outline"
-                        colorPalette="red"
-                        loading={closingRunId === runId}
-                        onClick={() => handleClose(runId)}
-                      >
-                        <IconX />
-                        {t("test_plans.close_run")}
-                      </Button>
-                    )}
+                    <HStack gap={2} flexWrap="wrap">
+                      {run.test_case_id && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          colorPalette="brand"
+                          onClick={() => setDetailsRun(run)}
+                        >
+                          <IconListDetails />
+                          {t("test_plans.runs.view_test_case")}
+                        </Button>
+                      )}
+                      {!run.is_closed && runId && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          colorPalette="red"
+                          loading={closingRunId === runId}
+                          onClick={() => handleClose(runId)}
+                        >
+                          <IconX />
+                          {t("test_plans.close_run")}
+                        </Button>
+                      )}
+                    </HStack>
                   </Stack>
                 </Card.Body>
               </Card.Root>
             );
           })}
         </Stack>
+      )}
+
+      {detailsRun && (
+        <TestCaseDetailsDrawer
+          testCase={detailsTestCase}
+          isLoading={isDetailsLoading}
+          isError={isDetailsError}
+          projectName={project?.title}
+          environmentName={
+            environments.find((e) => e.id === detailsRun.environment_id)?.name
+          }
+          onClose={() => setDetailsRun(null)}
+        />
       )}
     </Box>
   );
