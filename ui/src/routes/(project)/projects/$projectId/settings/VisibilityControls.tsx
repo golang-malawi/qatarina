@@ -41,7 +41,7 @@ export function VisibilityControls({ projectId, isPublic }: { projectId: string;
             <RadioGroup.ItemHiddenInput />
             <RadioGroup.ItemIndicator />
             <Stack gap={0}>
-              <RadioGroup.ItemText>{t("members.visibility.public")}</RadioGroup.ItemText>
+              <RadioGroup.ItemText>{t("access.visibility.public")}</RadioGroup.ItemText>
               <Text fontSize="sm" color="fg.muted">
                 {t("projects.settings.visibility.public_help")}
               </Text>
@@ -51,7 +51,7 @@ export function VisibilityControls({ projectId, isPublic }: { projectId: string;
             <RadioGroup.ItemHiddenInput />
             <RadioGroup.ItemIndicator />
             <Stack gap={0}>
-              <RadioGroup.ItemText>{t("members.visibility.private")}</RadioGroup.ItemText>
+              <RadioGroup.ItemText>{t("access.visibility.private")}</RadioGroup.ItemText>
               <Text fontSize="sm" color="fg.muted">
                 {t("projects.settings.visibility.private_help")}
               </Text>
