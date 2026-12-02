@@ -89,7 +89,7 @@ func (s *Server) addTestCases(ctx context.Context, req mcp.CallToolRequest) (*mc
 	if errs := validation.ValidateStruct(request); errs != nil {
 		return mcp.NewToolResultError(errs.Error()), nil
 	}
-	if errResult := s.authorizeProject(ctx, request.ProjectID, services.PermissionEdit); errResult != nil {
+	if errResult := s.authorizeProject(ctx, request.ProjectID, services.PermTestCaseCreate); errResult != nil {
 		return errResult, nil
 	}
 
@@ -180,7 +180,7 @@ func (s *Server) addTestCase(ctx context.Context, req mcp.CallToolRequest) (*mcp
 	if request.ProjectID <= 0 {
 		return mcp.NewToolResultError("project_id must be a positive number"), nil
 	}
-	if errResult := s.authorizeProject(ctx, request.ProjectID, services.PermissionEdit); errResult != nil {
+	if errResult := s.authorizeProject(ctx, request.ProjectID, services.PermTestCaseCreate); errResult != nil {
 		return errResult, nil
 	}
 
@@ -204,7 +204,7 @@ func (s *Server) updateTestCase(ctx context.Context, req mcp.CallToolRequest) (*
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
-	if errResult := s.authorizeResource(ctx, services.ResourceTestCase, testCaseID, services.PermissionEdit); errResult != nil {
+	if errResult := s.authorizeResource(ctx, services.ResourceTestCase, testCaseID, services.PermTestCaseUpdate); errResult != nil {
 		return errResult, nil
 	}
 	existing, err := s.testCaseService.FindByID(ctx, testCaseID)

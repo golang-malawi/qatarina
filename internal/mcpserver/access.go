@@ -69,20 +69,9 @@ func accessError(kind services.ResourceKind, id any, projectID int64, perm servi
 	case errors.Is(err, services.ErrNotFound):
 		return mcp.NewToolResultError(fmt.Sprintf("%s %v not found", kind, id))
 	case errors.Is(err, services.ErrForbidden):
-		return mcp.NewToolResultError(fmt.Sprintf("you need %s on project %d to do this", requiredRole(perm), projectID))
+		return mcp.NewToolResultError(fmt.Sprintf("your role on project %d does not allow this: it needs the %s permission", projectID, perm))
 	}
 	return mcp.NewToolResultError(fmt.Sprintf("failed to check access to %s %v", kind, id))
-}
-
-// requiredRole names the project roles that grant a permission.
-func requiredRole(perm services.Permission) string {
-	switch perm {
-	case services.PermissionEdit:
-		return "the editor or admin role"
-	case services.PermissionAdmin:
-		return "the admin role"
-	}
-	return "access"
 }
 
 // onlyVisible keeps the items whose project the caller can see.
@@ -119,7 +108,7 @@ func (s *Server) checkInProject(ctx context.Context, kind services.ResourceKind,
 	resourceProjectID, err := s.accessService.ResolveProjectID(ctx, kind, strconv.FormatInt(id, 10))
 	if err != nil {
 		s.logAccessFailure(err)
-		return accessError(kind, id, 0, services.PermissionView, err)
+		return accessError(kind, id, 0, services.PermProjectView, err)
 	}
 	if resourceProjectID != projectID {
 		return mcp.NewToolResultError(fmt.Sprintf("%s %d is not in project %d", kind, id, projectID))

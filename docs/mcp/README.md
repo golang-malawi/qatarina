@@ -988,12 +988,14 @@ Tokens expire after the period set by `auth.jwt_expiry_timeout` on the server. W
 Tools marked *read* only look at data. The others change it, and are recorded
 as done by the user the server runs as.
 
-Tools follow project access control, just like the web app. Private projects
-are invisible to anyone who is not a member: they are left out of lists and
+Tools follow access control, just like the web app (see
+[access-control.md](../access-control.md)). A private project is invisible to
+anyone whose role does not let them view it: it is left out of lists and
 searches, and naming one gives the same "not found" error as a project that
-does not exist. Read tools need view access to the project. The other tools
-need the editor or admin role on the project of everything they are given.
-Super admins can use every tool on every project.
+does not exist. Read tools need `project.view`. The other tools need the
+permission for what they do, such as `test_case.create` or
+`test_run.execute`, on the project of everything they are given. Super admins
+can use every tool on every project.
 
 ### Users and projects
 

@@ -68,7 +68,7 @@ func (s *Server) projectSearchDocuments(ctx context.Context, req mcp.CallToolReq
 }
 
 func (s *Server) loadDocuments(ctx context.Context, projectID int64) ([]schema.ProjectDocumentResponseItem, *mcp.CallToolResult) {
-	if errResult := s.authorizeProject(ctx, projectID, services.PermissionView); errResult != nil {
+	if errResult := s.authorizeProject(ctx, projectID, services.PermProjectView); errResult != nil {
 		return nil, errResult
 	}
 	documents, err := s.documentService.FindAllByProjectID(ctx, projectID)

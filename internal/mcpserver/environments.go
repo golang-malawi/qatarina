@@ -41,7 +41,7 @@ func (s *Server) listProjectEnvironments(ctx context.Context, req mcp.CallToolRe
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
-	if errResult := s.authorizeProject(ctx, int64(projectID), services.PermissionView); errResult != nil {
+	if errResult := s.authorizeProject(ctx, int64(projectID), services.PermProjectView); errResult != nil {
 		return errResult, nil
 	}
 
@@ -66,7 +66,7 @@ func (s *Server) createProjectEnvironment(ctx context.Context, req mcp.CallToolR
 		return mcp.NewToolResultError(errs.Error()), nil
 	}
 
-	if errResult := s.authorizeProject(ctx, int64(projectID), services.PermissionEdit); errResult != nil {
+	if errResult := s.authorizeProject(ctx, int64(projectID), services.PermEnvironmentManage); errResult != nil {
 		return errResult, nil
 	}
 

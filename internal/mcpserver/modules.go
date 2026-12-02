@@ -38,7 +38,7 @@ func (s *Server) listModules(ctx context.Context, req mcp.CallToolRequest) (*mcp
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
-	if errResult := s.authorizeProject(ctx, projectID, services.PermissionView); errResult != nil {
+	if errResult := s.authorizeProject(ctx, projectID, services.PermProjectView); errResult != nil {
 		return errResult, nil
 	}
 

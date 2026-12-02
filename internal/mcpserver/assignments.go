@@ -90,7 +90,7 @@ func (s *Server) assignTestCases(ctx context.Context, req mcp.CallToolRequest) (
 
 	// The test cases and testers are checked against the project below, so
 	// editing this project is all the access the assignment needs
-	if errResult := s.authorizeProject(ctx, request.ProjectID, services.PermissionEdit); errResult != nil {
+	if errResult := s.authorizeProject(ctx, request.ProjectID, services.PermTestPlanUpdate); errResult != nil {
 		return errResult, nil
 	}
 	if errResult := s.checkInProject(ctx, services.ResourceTestPlan, request.PlanID, request.ProjectID); errResult != nil {

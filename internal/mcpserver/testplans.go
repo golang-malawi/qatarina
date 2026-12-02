@@ -87,7 +87,7 @@ func (s *Server) listProjectTestPlans(ctx context.Context, req mcp.CallToolReque
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
-	if errResult := s.authorizeProject(ctx, int64(projectID), services.PermissionView); errResult != nil {
+	if errResult := s.authorizeProject(ctx, int64(projectID), services.PermProjectView); errResult != nil {
 		return errResult, nil
 	}
 
@@ -111,7 +111,7 @@ func (s *Server) getTestPlan(ctx context.Context, req mcp.CallToolRequest) (*mcp
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
-	if errResult := s.authorizeID(ctx, services.ResourceTestPlan, testPlanID, services.PermissionView); errResult != nil {
+	if errResult := s.authorizeID(ctx, services.ResourceTestPlan, testPlanID, services.PermProjectView); errResult != nil {
 		return errResult, nil
 	}
 	plan, err := s.testPlanService.GetOneTestPlan(ctx, testPlanID)
@@ -147,7 +147,7 @@ func (s *Server) searchTestPlans(ctx context.Context, req mcp.CallToolRequest) (
 	if !slices.Contains([]string{"open", "closed", "all"}, status) {
 		return mcp.NewToolResultError(fmt.Sprintf("status %q is not one of open, closed, all", status)), nil
 	}
-	if errResult := s.authorizeProject(ctx, projectID, services.PermissionView); errResult != nil {
+	if errResult := s.authorizeProject(ctx, projectID, services.PermProjectView); errResult != nil {
 		return errResult, nil
 	}
 
@@ -208,7 +208,7 @@ func (s *Server) addTestPlan(ctx context.Context, req mcp.CallToolRequest) (*mcp
 		return mcp.NewToolResultError(err.Error()), nil
 	}
 
-	if errResult := s.authorizeProject(ctx, projectID, services.PermissionEdit); errResult != nil {
+	if errResult := s.authorizeProject(ctx, projectID, services.PermTestPlanCreate); errResult != nil {
 		return errResult, nil
 	}
 	if errResult := s.checkEnvironment(ctx, projectID, environmentID); errResult != nil {
@@ -245,7 +245,7 @@ func (s *Server) updateTestPlan(ctx context.Context, req mcp.CallToolRequest) (*
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
-	if errResult := s.authorizeID(ctx, services.ResourceTestPlan, testPlanID, services.PermissionEdit); errResult != nil {
+	if errResult := s.authorizeID(ctx, services.ResourceTestPlan, testPlanID, services.PermTestPlanUpdate); errResult != nil {
 		return errResult, nil
 	}
 	plan, err := s.testPlanService.GetOneTestPlan(ctx, testPlanID)
@@ -330,7 +330,7 @@ func (s *Server) addTestPlanComment(ctx context.Context, req mcp.CallToolRequest
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
-	if errResult := s.authorizeID(ctx, services.ResourceTestPlan, testPlanID, services.PermissionEdit); errResult != nil {
+	if errResult := s.authorizeID(ctx, services.ResourceTestPlan, testPlanID, services.PermCommentCreate); errResult != nil {
 		return errResult, nil
 	}
 	if _, err := s.testPlanService.GetOneTestPlan(ctx, testPlanID); err != nil {

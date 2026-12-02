@@ -86,7 +86,7 @@ func (s *Server) listMyInbox(ctx context.Context, req mcp.CallToolRequest) (*mcp
 		Search:        strings.TrimSpace(req.GetString("search", "")),
 	}
 	if projectID > 0 {
-		if errResult := s.authorizeProject(ctx, projectID, services.PermissionView); errResult != nil {
+		if errResult := s.authorizeProject(ctx, projectID, services.PermProjectView); errResult != nil {
 			return errResult, nil
 		}
 		params.Projects = []int32{int32(projectID)}
@@ -143,7 +143,7 @@ func (s *Server) getInboxTestCase(ctx context.Context, req mcp.CallToolRequest) 
 	if err == nil {
 		// Assignments outlive access: someone removed from a private project
 		// keeps their assignments but must no longer see its test cases
-		_, err = s.accessService.Authorize(ctx, identity.UserID, testCase.ProjectID, services.PermissionView)
+		_, err = s.accessService.Authorize(ctx, identity.UserID, testCase.ProjectID, services.PermProjectView)
 		s.logAccessFailure(err)
 	}
 	if err != nil {

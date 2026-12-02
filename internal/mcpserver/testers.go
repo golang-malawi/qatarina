@@ -13,7 +13,7 @@ func (s *Server) listProjectTesters(ctx context.Context, req mcp.CallToolRequest
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
-	if errResult := s.authorizeProject(ctx, int64(projectID), services.PermissionView); errResult != nil {
+	if errResult := s.authorizeProject(ctx, int64(projectID), services.PermProjectView); errResult != nil {
 		return errResult, nil
 	}
 

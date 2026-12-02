@@ -71,7 +71,7 @@ func (s *Server) getTestCase(ctx context.Context, req mcp.CallToolRequest) (*mcp
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
-	if errResult := s.authorizeResource(ctx, services.ResourceTestCase, testCaseID, services.PermissionView); errResult != nil {
+	if errResult := s.authorizeResource(ctx, services.ResourceTestCase, testCaseID, services.PermProjectView); errResult != nil {
 		return errResult, nil
 	}
 	testCase, err := s.testCaseService.FindByID(ctx, testCaseID)
@@ -105,7 +105,7 @@ func (s *Server) searchTestCases(ctx context.Context, req mcp.CallToolRequest) (
 	pageNum, pageSize := page(req)
 
 	if projectID != 0 {
-		if errResult := s.authorizeProject(ctx, projectID, services.PermissionView); errResult != nil {
+		if errResult := s.authorizeProject(ctx, projectID, services.PermProjectView); errResult != nil {
 			return errResult, nil
 		}
 		params := services.TestCaseQueryParams{Page: pageNum, PageSize: pageSize, Search: query}
@@ -180,7 +180,7 @@ func (s *Server) projectAndPlanArgs(ctx context.Context, req mcp.CallToolRequest
 	if err != nil {
 		return 0, 0, mcp.NewToolResultError(err.Error())
 	}
-	if errResult := s.authorizeProject(ctx, projectID, services.PermissionView); errResult != nil {
+	if errResult := s.authorizeProject(ctx, projectID, services.PermProjectView); errResult != nil {
 		return 0, 0, errResult
 	}
 	testPlanID, err := optionalID(req, "test_plan_id")

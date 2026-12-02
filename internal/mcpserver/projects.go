@@ -46,7 +46,7 @@ func (s *Server) getProject(ctx context.Context, req mcp.CallToolRequest) (*mcp.
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
-	project, errResult := s.loadProject(ctx, projectID, services.PermissionView)
+	project, errResult := s.loadProject(ctx, projectID, services.PermProjectView)
 	if errResult != nil {
 		return errResult, nil
 	}
@@ -83,7 +83,7 @@ func (s *Server) listProjectTestCases(ctx context.Context, req mcp.CallToolReque
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
-	if errResult := s.authorizeProject(ctx, int64(projectID), services.PermissionView); errResult != nil {
+	if errResult := s.authorizeProject(ctx, int64(projectID), services.PermProjectView); errResult != nil {
 		return errResult, nil
 	}
 
