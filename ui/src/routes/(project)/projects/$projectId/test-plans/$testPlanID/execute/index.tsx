@@ -1,5 +1,6 @@
 ﻿import { createFileRoute } from "@tanstack/react-router";
 import {
+  Alert,
   Box,
   Card,
   Flex,
@@ -15,6 +16,7 @@ import TestCaseGrid from "@/components/TestCaseGrid";
 import { useExecuteTestCaseMutation } from "@/services/TestExecutionService";
 import { useScriptTestCasesQuery } from "@/services/TestCaseService";
 import { useTranslation } from "react-i18next";
+import { ExperimentalBadge } from "@/components/ui/experimental-badge";
 
 export const Route = createFileRoute(
   "/(project)/projects/$projectId/test-plans/$testPlanID/execute/"
@@ -68,6 +70,7 @@ function ExecuteTestPlan() {
                 <Heading size="lg" color="fg.heading">
                   {t("test_plans.execute")}
                 </Heading>
+                <ExperimentalBadge />
               </HStack>
               <Text color="fg.subtle">
                 {t("test_plans.execute_description")}
@@ -76,6 +79,14 @@ function ExecuteTestPlan() {
           </Flex>
         </Card.Body>
       </Card.Root>
+
+      <Alert.Root status="info" mb={6}>
+        <Alert.Indicator />
+        <Alert.Content>
+          <Alert.Title>{t("test_plans.execute_experimental_title")}</Alert.Title>
+          <Alert.Description>{t("test_plans.execute_experimental_notice")}</Alert.Description>
+        </Alert.Content>
+      </Alert.Root>
 
       <Card.Root border="sm" borderColor="border.subtle" bg="bg.surface">
         <Card.Body p={{ base: 4, md: 5 }}>
