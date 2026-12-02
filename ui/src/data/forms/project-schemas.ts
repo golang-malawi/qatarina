@@ -9,6 +9,7 @@ export const projectCreationSchema = z.object({
   version: z.string().min(1, 'Version is required'),
   website_url: z.string().url('Must be a valid URL').optional().or(z.literal('')),
   visibility: z.enum(['public', 'private']).default('public'),
+  org_id: z.string().optional(),
   environments: z.array(environmentSchema).optional(),
 });
 

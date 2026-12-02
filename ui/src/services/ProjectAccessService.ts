@@ -1,14 +1,48 @@
 import $api from "@/lib/api/query";
 import type { components } from "@/lib/api/v1";
 
-export type ProjectAccess = components["schemas"]["schema.ProjectAccessResponse"];
-export type ProjectMember = components["schemas"]["schema.ProjectMember"];
-export type ProjectRole = "admin" | "editor" | "viewer";
-export type ProjectAccessAuditEntry =
-  components["schemas"]["schema.ProjectAccessAuditEntry"];
-export type OwnedProject = components["schemas"]["schema.OwnedProject"];
+type Schemas = components["schemas"];
+export type ProjectAccess = Schemas["schema.ProjectAccessResponse"];
+export type ProjectCollaborator = Schemas["schema.ProjectCollaborator"];
+export type AccessAuditEntry = Schemas["schema.AccessAuditEntry"];
+export type PermissionInfo = Schemas["schema.PermissionInfo"];
+export type AccountDeletionCheck = Schemas["schema.AccountDeletionCheck"];
 
-export const PROJECT_ROLES: ProjectRole[] = ["admin", "editor", "viewer"];
+/**
+ * The permissions the API checks, as keys. Roles are sets of these; see
+ * internal/services/permissions.go.
+ */
+export type Permission =
+  | "org.update"
+  | "org.delete"
+  | "org.manage_members"
+  | "org.manage_roles"
+  | "project.create"
+  | "project.view"
+  | "project.update"
+  | "project.delete"
+  | "project.manage_access"
+  | "project.transfer"
+  | "test_case.create"
+  | "test_case.update"
+  | "test_case.delete"
+  | "test_plan.create"
+  | "test_plan.update"
+  | "test_plan.delete"
+  | "test_run.execute"
+  | "test_run.delete"
+  | "comment.create"
+  | "comment.moderate"
+  | "module.manage"
+  | "module.delete"
+  | "environment.manage"
+  | "environment.delete"
+  | "report.create"
+  | "report.delete"
+  | "document.create"
+  | "document.delete"
+  | "tester.manage"
+  | "tester.remove";
 
 /** What the signed-in user may do on a project. */
 export function useProjectAccessQuery(projectID: number) {
@@ -20,30 +54,34 @@ export function useProjectAccessQuery(projectID: number) {
   );
 }
 
-export function useProjectMembersQuery(projectID: number) {
-  return $api.useQuery("get", "/v1/projects/{projectID}/members", {
+export function usePermissionsQuery() {
+  return $api.useQuery("get", "/v1/permissions", {}, { staleTime: Infinity });
+}
+
+export function useProjectCollaboratorsQuery(projectID: number) {
+  return $api.useQuery("get", "/v1/projects/{projectID}/collaborators", {
     params: { path: { projectID } },
   });
 }
 
-export function useAddProjectMemberMutation() {
-  return $api.useMutation("post", "/v1/projects/{projectID}/members");
+export function useAddProjectCollaboratorMutation() {
+  return $api.useMutation("post", "/v1/projects/{projectID}/collaborators");
 }
 
-export function useUpdateProjectMemberRoleMutation() {
-  return $api.useMutation("put", "/v1/projects/{projectID}/members/{userID}");
+export function useUpdateProjectCollaboratorRoleMutation() {
+  return $api.useMutation("put", "/v1/projects/{projectID}/collaborators/{userID}");
 }
 
-export function useRemoveProjectMemberMutation() {
-  return $api.useMutation("delete", "/v1/projects/{projectID}/members/{userID}");
-}
-
-export function useTransferProjectOwnershipMutation() {
-  return $api.useMutation("post", "/v1/projects/{projectID}/transfer-ownership");
+export function useRemoveProjectCollaboratorMutation() {
+  return $api.useMutation("delete", "/v1/projects/{projectID}/collaborators/{userID}");
 }
 
 export function useUpdateProjectVisibilityMutation() {
   return $api.useMutation("post", "/v1/projects/{projectID}/visibility");
+}
+
+export function useTransferProjectMutation() {
+  return $api.useMutation("post", "/v1/projects/{projectID}/transfer");
 }
 
 export function useProjectAccessAuditQuery(
@@ -60,10 +98,10 @@ export function useProjectAccessAuditQuery(
   );
 }
 
-export function useUserOwnedProjectsQuery(userID: number, options?: { enabled?: boolean }) {
+export function useAccountDeletionCheckQuery(userID: number, options?: { enabled?: boolean }) {
   return $api.useQuery(
     "get",
-    "/v1/users/{userID}/owned-projects",
+    "/v1/users/{userID}/deletion-check",
     { params: { path: { userID } } },
     options,
   );
@@ -76,4 +114,11 @@ export function apiErrorMessage(err: unknown, fallback: string): string {
     return e.detail || e.message || e.title || fallback;
   }
   return fallback;
+}
+
+/** The roles of a project's organization, which collaborators can be given. */
+export function useProjectRolesQuery(projectID: number) {
+  return $api.useQuery("get", "/v1/projects/{projectID}/roles", {
+    params: { path: { projectID } },
+  });
 }
