@@ -848,6 +848,7 @@ func DeleteTestPlanComment(testPlanService services.TestPlanService, storage con
 // @Param   commentID  path string true "Comment ID"
 // @Success 200 {object} interface{}
 // @Failure 400 {object} problemdetail.ProblemDetail
+// @Failure 404 {object} problemdetail.ProblemDetail
 // @Failure 500 {object} problemdetail.ProblemDetail
 // @Router  /v1/test-plans/{testPlanID}/comments/{commentID}/convert [post]
 func ConvertCommentToTestCase(testPlanService services.TestPlanService, logger logging.Logger) fiber.Handler {
@@ -855,6 +856,9 @@ func ConvertCommentToTestCase(testPlanService services.TestPlanService, logger l
 		commentID := c.Params("commentID")
 		newID, err := testPlanService.ConvertCommentToTestCase(c.Context(), commentID)
 		if err != nil {
+			if errors.Is(err, services.ErrNotFound) {
+				return problemdetail.NotFound(c, "comment not found")
+			}
 			logger.Error(loggedmodule.ApiTestPlans, "failed to convert comment", "error", err)
 			return problemdetail.ServerErrorProblem(c, "failed to convert comment")
 		}

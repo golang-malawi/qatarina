@@ -1053,12 +1053,33 @@ func (t *testPlanService) GetCommentAttachment(ctx context.Context, attachmentID
 func (t *testPlanService) ConvertCommentToTestCase(ctx context.Context, commentID string) (string, error) {
 	cid, err := uuid.Parse(commentID)
 	if err != nil {
+		return "", ErrNotFound
+	}
+	project, err := t.queries.GetCommentProject(ctx, cid)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return "", ErrNotFound
+		}
 		return "", err
 	}
-	newID := uuid.New()
+
+	// Codes are unique per project, so the test case takes the project's next
+	// one like any other test case
+	if err := t.queries.InitTestCaseSequence(ctx, dbsqlc.InitTestCaseSequenceParams{
+		ProjectID: project.ID,
+		Prefix:    strings.ToLower(project.Code),
+	}); err != nil {
+		return "", fmt.Errorf("failed to ensure sequence row: %w", err)
+	}
+	code, err := GenerateNextCode(ctx, t.queries, int64(project.ID), &dbsqlc.Project{Code: project.Code}, nil)
+	if err != nil {
+		return "", err
+	}
+
 	id, err := t.queries.ConvertCommentToTestCase(ctx, dbsqlc.ConvertCommentToTestCaseParams{
 		ID:        cid,
-		NewTestID: newID,
+		NewTestID: uuid.New(),
+		Code:      code,
 	})
 	if err != nil {
 		return "", err

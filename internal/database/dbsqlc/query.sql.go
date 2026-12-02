@@ -328,8 +328,8 @@ SELECT
     $2::uuid,
     tp.project_id,
     c.user_id,
-    'comment-derived',
-    '',
+    'general',
+    $3::text,
     'From Comment',
     c.content,
     false,
@@ -344,10 +344,13 @@ RETURNING id
 type ConvertCommentToTestCaseParams struct {
 	ID        uuid.UUID
 	NewTestID uuid.UUID
+	Code      string
 }
 
+// test_kind has no comment-specific kind, so the test case is a general one,
+// and it gets the project's next code like any other test case
 func (q *Queries) ConvertCommentToTestCase(ctx context.Context, arg ConvertCommentToTestCaseParams) (uuid.UUID, error) {
-	row := q.db.QueryRowContext(ctx, convertCommentToTestCase, arg.ID, arg.NewTestID)
+	row := q.db.QueryRowContext(ctx, convertCommentToTestCase, arg.ID, arg.NewTestID, arg.Code)
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err
@@ -1844,6 +1847,27 @@ func (q *Queries) GetCommentAttachment(ctx context.Context, id uuid.UUID) (TestP
 		&i.StoragePath,
 		&i.CreatedAt,
 	)
+	return i, err
+}
+
+const getCommentProject = `-- name: GetCommentProject :one
+SELECT p.id, p.code
+FROM test_plan_comments c
+JOIN test_plans tp ON tp.id = c.test_plan_id
+JOIN projects p ON p.id = tp.project_id
+WHERE c.id = $1
+`
+
+type GetCommentProjectRow struct {
+	ID   int32
+	Code string
+}
+
+// The project of the test plan a comment is on
+func (q *Queries) GetCommentProject(ctx context.Context, id uuid.UUID) (GetCommentProjectRow, error) {
+	row := q.db.QueryRowContext(ctx, getCommentProject, id)
+	var i GetCommentProjectRow
+	err := row.Scan(&i.ID, &i.Code)
 	return i, err
 }
 
