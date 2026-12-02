@@ -86,7 +86,7 @@ func TestTestPlans_ClosingLocksPlanAndLinksReport(t *testing.T) {
 
 	// the error says which test runs stop the plan from closing, and why
 	code := f.testCaseCode(t, testCase)
-	_, err = f.plans.CloseTestPlan(ctx, int32(plan.ID))
+	_, err = f.plans.CloseTestPlan(ctx, int32(plan.ID), false)
 	if !errors.Is(err, services.ErrTestPlanHasPendingRuns) {
 		t.Fatalf("close with a pending run: err = %v, want ErrTestPlanHasPendingRuns", err)
 	}
@@ -96,7 +96,7 @@ func TestTestPlans_ClosingLocksPlanAndLinksReport(t *testing.T) {
 	if err := f.commitRun(run.ID.String(), false); err != nil {
 		t.Fatalf("commit test run: %v", err)
 	}
-	_, err = f.plans.CloseTestPlan(ctx, int32(plan.ID))
+	_, err = f.plans.CloseTestPlan(ctx, int32(plan.ID), false)
 	if !errors.Is(err, services.ErrTestPlanHasPendingRuns) {
 		t.Fatalf("close with a run that was not closed: err = %v, want ErrTestPlanHasPendingRuns", err)
 	}
@@ -107,7 +107,7 @@ func TestTestPlans_ClosingLocksPlanAndLinksReport(t *testing.T) {
 		t.Fatalf("commit test run: %v", err)
 	}
 
-	report, err := f.plans.CloseTestPlan(ctx, int32(plan.ID))
+	report, err := f.plans.CloseTestPlan(ctx, int32(plan.ID), false)
 	if err != nil {
 		t.Fatalf("close plan: %v", err)
 	}
@@ -127,7 +127,7 @@ func TestTestPlans_ClosingLocksPlanAndLinksReport(t *testing.T) {
 			closed.IsComplete, closed.IsLocked, closed.HasReport, closed.ReportID, report.ID)
 	}
 
-	if _, err := f.plans.CloseTestPlan(ctx, int32(plan.ID)); !errors.Is(err, services.ErrTestPlanAlreadyClosed) {
+	if _, err := f.plans.CloseTestPlan(ctx, int32(plan.ID), false); !errors.Is(err, services.ErrTestPlanAlreadyClosed) {
 		t.Errorf("close twice: err = %v, want ErrTestPlanAlreadyClosed", err)
 	}
 
@@ -192,6 +192,81 @@ func TestTestPlans_ClosingLocksPlanAndLinksReport(t *testing.T) {
 	}
 }
 
+func TestTestPlans_ClosingCanCloseOpenTestRuns(t *testing.T) {
+	f, _ := newCloseFixture(t)
+	ctx := context.Background()
+
+	waiting, reviewed := f.newTestCase(t, ""), f.newTestCase(t, "")
+	plan, err := f.createPlan(waiting, reviewed)
+	if err != nil {
+		t.Fatalf("create plan: %v", err)
+	}
+	// one run still waiting for a result, one with a result that was not closed
+	waitingRun, err := f.createRun(plan.ID, waiting)
+	if err != nil {
+		t.Fatalf("create test run: %v", err)
+	}
+	reviewedRun, err := f.createRun(plan.ID, reviewed)
+	if err != nil {
+		t.Fatalf("create test run: %v", err)
+	}
+	if err := f.commitRun(reviewedRun.ID.String(), false); err != nil {
+		t.Fatalf("commit test run: %v", err)
+	}
+
+	// a run of another plan is left alone
+	otherCase := f.newTestCase(t, "")
+	otherPlan, err := f.createPlan(otherCase)
+	if err != nil {
+		t.Fatalf("create other plan: %v", err)
+	}
+	otherRun, err := f.createRun(otherPlan.ID, otherCase)
+	if err != nil {
+		t.Fatalf("create other test run: %v", err)
+	}
+
+	if _, err := f.plans.CloseTestPlan(ctx, int32(plan.ID), false); !errors.Is(err, services.ErrTestPlanHasPendingRuns) {
+		t.Fatalf("close without closing open runs: err = %v, want ErrTestPlanHasPendingRuns", err)
+	}
+
+	report, err := f.plans.CloseTestPlan(ctx, int32(plan.ID), true)
+	if err != nil {
+		t.Fatalf("close and close open runs: %v", err)
+	}
+	if report == nil {
+		t.Fatal("close and close open runs: no report")
+	}
+
+	queries := dbsqlc.New(f.db)
+	for name, run := range map[string]*dbsqlc.TestRun{"waiting": waitingRun, "reviewed": reviewedRun} {
+		got, err := queries.GetTestRun(ctx, run.ID)
+		if err != nil {
+			t.Fatalf("get %s run: %v", name, err)
+		}
+		if !got.IsClosed.Bool {
+			t.Errorf("%s run is not closed after closing the plan with its open runs", name)
+		}
+	}
+	// closing a run does not invent a result for it
+	if got, _ := queries.GetTestRun(ctx, waitingRun.ID); got.ResultState != dbsqlc.TestRunStatePending {
+		t.Errorf("waiting run result = %q, want it to stay %q", got.ResultState, dbsqlc.TestRunStatePending)
+	}
+	if got, _ := queries.GetTestRun(ctx, otherRun.ID); got.IsClosed.Bool {
+		t.Error("closing a plan with its open runs closed a run of another plan")
+	}
+
+	closed, err := f.plans.GetOneTestPlan(ctx, plan.ID)
+	if err != nil {
+		t.Fatalf("get plan: %v", err)
+	}
+	if !closed.IsComplete || !closed.IsLocked {
+		t.Errorf("closed plan: complete=%v locked=%v, want true/true", closed.IsComplete, closed.IsLocked)
+	}
+	if _, err := f.plans.CloseTestPlan(ctx, int32(plan.ID), true); !errors.Is(err, services.ErrTestPlanAlreadyClosed) {
+		t.Errorf("close twice: err = %v, want ErrTestPlanAlreadyClosed", err)
+	}
+}
+
 func TestTestPlans_ClosingTwiceAtOnceMakesOneReport(t *testing.T) {
 	f, _ := newCloseFixture(t)
 	ctx := context.Background()
@@ -207,7 +282,7 @@ func TestTestPlans_ClosingTwiceAtOnceMakesOneReport(t *testing.T) {
 	for range attempts {
 		go func() {
 			<-start
-			_, err := f.plans.CloseTestPlan(ctx, int32(plan.ID))
+			_, err := f.plans.CloseTestPlan(ctx, int32(plan.ID), false)
 			errs <- err
 		}()
 	}
