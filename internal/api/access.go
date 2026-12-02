@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"strconv"
 	"strings"
 
 	"github.com/gofiber/fiber/v2"
@@ -173,13 +174,53 @@ func (api *API) requireSuperAdmin() fiber.Handler {
 }
 
 func forbiddenMessage(perm services.Permission) string {
-	switch perm {
-	case services.PermissionEdit:
-		return "you need the editor or admin role on this project to do this"
-	case services.PermissionAdmin:
-		return "you need the admin role on this project to do this"
+	return fmt.Sprintf("your role does not allow this: it needs the %s permission", perm)
+}
+
+// requireOrg lets a request through only when the signed-in user has perm in
+// the organization named by the orgID path parameter. Non-members get 404,
+// so organizations aren't revealed; members without it get 403. The access
+// is stored for handlers.
+func (api *API) requireOrg(perm services.Permission) fiber.Handler {
+	return func(c *fiber.Ctx) error {
+		orgID, err := strconv.ParseInt(c.Params("orgID"), 10, 64)
+		if err != nil {
+			return problemdetail.NotFound(c, "organization not found")
+		}
+		access, err := api.AccessService.AuthorizeOrg(c.Context(), authutil.GetAuthUserID(c), orgID, perm)
+		if err != nil {
+			switch {
+			case errors.Is(err, services.ErrNotFound):
+				return problemdetail.NotFound(c, "organization not found")
+			case errors.Is(err, services.ErrForbidden):
+				return problemdetail.Forbidden(c, forbiddenMessage(perm))
+			}
+			api.logger.Error("access", "failed to check organization access", "orgID", orgID, "error", err)
+			return problemdetail.ServerErrorProblem(c, "failed to check access")
+		}
+		c.Locals(apiv1.OrgAccessLocal, access)
+		return c.Next()
 	}
-	return "you do not have access to this project"
+}
+
+// requireOrgMember lets any member of the organization through, for reading it.
+func (api *API) requireOrgMember() fiber.Handler {
+	return func(c *fiber.Ctx) error {
+		orgID, err := strconv.ParseInt(c.Params("orgID"), 10, 64)
+		if err != nil {
+			return problemdetail.NotFound(c, "organization not found")
+		}
+		access, err := api.AccessService.OrgAccess(c.Context(), authutil.GetAuthUserID(c), orgID)
+		if err != nil || !access.CanSee() {
+			if err == nil || errors.Is(err, services.ErrNotFound) {
+				return problemdetail.NotFound(c, "organization not found")
+			}
+			api.logger.Error("access", "failed to check organization access", "orgID", orgID, "error", err)
+			return problemdetail.ServerErrorProblem(c, "failed to check access")
+		}
+		c.Locals(apiv1.OrgAccessLocal, access)
+		return c.Next()
+	}
 }
 
 // requireStoredFileAccess lets a request for an uploaded file through only
@@ -205,7 +246,7 @@ func (api *API) requireStoredFileAccess() fiber.Handler {
 			api.logger.Error("access", "failed to resolve the project of a stored file", "key", key, "error", err)
 			return problemdetail.ServerErrorProblem(c, "failed to check access")
 		}
-		if _, err := api.AccessService.Authorize(c.Context(), authutil.GetAuthUserID(c), projectID, services.PermissionView); err != nil {
+		if _, err := api.AccessService.Authorize(c.Context(), authutil.GetAuthUserID(c), projectID, services.PermProjectView); err != nil {
 			if errors.Is(err, services.ErrNotFound) || errors.Is(err, services.ErrForbidden) {
 				return fiber.ErrNotFound
 			}

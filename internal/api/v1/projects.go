@@ -280,8 +280,15 @@ func CreateProject(projectService services.ProjectService, testPlanService servi
 
 		request.ProjectOwnerID = authutil.GetAuthUserID(ctx)
 
-		project, err := projectService.Create(context.Background(), &request)
+		project, err := projectService.Create(ctx.Context(), &request)
 		if err != nil {
+			switch {
+			case errors.Is(err, services.ErrNotFound):
+				return problemdetail.NotFound(ctx, "organization not found")
+			case errors.Is(err, services.ErrForbidden):
+				return problemdetail.Forbidden(ctx, "your role does not allow creating projects in this organization")
+			}
+			logger.Error(loggedmodule.ApiProjects, "failed to create project", "error", err)
 			return problemdetail.ServerErrorProblem(ctx, "failed to process request")
 		}
 

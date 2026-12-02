@@ -68,7 +68,7 @@ func NewAPI(config *config.Config, fs afero.Fs) *API {
 		ModuleService:           moduleService,
 		DashboardService:        services.NewDashboardService(dbConn, logger),
 		TestCaseImportService:   services.NewTestCaseImportService(projectService, logger, config.ImportFile),
-		OrgService:              services.NewOrgService(dbConn, logger),
+		OrgService:              services.NewOrgService(rawDB.DB, dbConn, logger),
 		EnvironmentService:      environmentService,
 		ReportService:           reportService,
 		LinkPreviewService:      services.NewLinkPreviewService(),

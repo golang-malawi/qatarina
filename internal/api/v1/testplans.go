@@ -842,9 +842,9 @@ func DeleteTestPlanComment(testPlanService services.TestPlanService, storage con
 		if err != nil {
 			return problemdetail.BadRequest(c, "invalid testPlanID")
 		}
-		// Project admins may remove anyone's comment; everyone else only their own
+		// comment.moderate removes anyone's comment; everyone else only their own
 		access, _ := projectAccessFrom(c)
-		canModerate := access != nil && access.CanAdmin()
+		canModerate := access != nil && access.Has(services.PermCommentModerate)
 		attachmentPaths, err := testPlanService.DeleteComment(c.Context(), int64(testPlanID), c.Params("commentID"), authutil.GetAuthUserID(c), canModerate)
 		if err != nil {
 			switch {
