@@ -309,7 +309,7 @@ func (api *API) routes() {
 	router.Post("/graphql", authenticationMiddleware, graphqlapi.Handler(gqlSchema))
 
 	// Serve uploaded files from the configured storage (local or S3)
-	router.Get("/uploads/*", api.serveStoredFile)
+	router.Get("/uploads/*", authenticationMiddleware, api.requireStoredFileAccess(), api.serveStoredFile)
 
 	// Serves the app at the root path  "/"
 	router.Use(filesystem.New(filesystem.Config{

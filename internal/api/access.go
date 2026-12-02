@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"strings"
 
 	"github.com/gofiber/fiber/v2"
@@ -179,4 +180,53 @@ func forbiddenMessage(perm services.Permission) string {
 		return "you need the admin role on this project to do this"
 	}
 	return "you do not have access to this project"
+}
+
+// requireStoredFileAccess lets a request for an uploaded file through only
+// when the signed-in user can view the project the file belongs to. Stored
+// files are keyed by what owns them: documents/<projectID>/... for project
+// documents and test-results/<resultID>/... for test result attachments.
+// Anything else is not served.
+func (api *API) requireStoredFileAccess() fiber.Handler {
+	return func(c *fiber.Ctx) error {
+		key, err := url.PathUnescape(c.Params("*"))
+		if err != nil {
+			return fiber.ErrNotFound
+		}
+		kind, id, ok := storedFileOwner(key)
+		if !ok {
+			return fiber.ErrNotFound
+		}
+		projectID, err := api.AccessService.ResolveProjectID(c.Context(), kind, id)
+		if err != nil {
+			if errors.Is(err, services.ErrNotFound) {
+				return fiber.ErrNotFound
+			}
+			api.logger.Error("access", "failed to resolve the project of a stored file", "key", key, "error", err)
+			return problemdetail.ServerErrorProblem(c, "failed to check access")
+		}
+		if _, err := api.AccessService.Authorize(c.Context(), authutil.GetAuthUserID(c), projectID, services.PermissionView); err != nil {
+			if errors.Is(err, services.ErrNotFound) || errors.Is(err, services.ErrForbidden) {
+				return fiber.ErrNotFound
+			}
+			api.logger.Error("access", "failed to check access to a stored file", "key", key, "error", err)
+			return problemdetail.ServerErrorProblem(c, "failed to check access")
+		}
+		return c.Next()
+	}
+}
+
+// storedFileOwner finds what a storage key belongs to.
+func storedFileOwner(key string) (services.ResourceKind, string, bool) {
+	parts := strings.Split(strings.TrimPrefix(key, "/"), "/")
+	if len(parts) < 3 || parts[1] == "" {
+		return "", "", false
+	}
+	switch parts[0] {
+	case "documents":
+		return services.ResourceProject, parts[1], true
+	case "test-results":
+		return services.ResourceTestRunResult, parts[1], true
+	}
+	return "", "", false
 }
