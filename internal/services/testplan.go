@@ -29,8 +29,11 @@ type TestPlanService interface {
 	AddTestCaseToPlan(context.Context, *schema.AssignTestsToPlanRequest) (*dbsqlc.GetTestPlanRow, error)
 	DeleteByID(context.Context, int64) error
 	// CloseTestPlan closes and locks a test plan and generates its report. The plan stays
-	// closed if the report fails, in which case the error wraps ErrTestPlanReportFailed
-	CloseTestPlan(context.Context, int32) (*dbsqlc.Report, error)
+	// closed if the report fails, in which case the error wraps ErrTestPlanReportFailed.
+	// Open test runs stop the plan from closing with ErrTestPlanHasPendingRuns, unless
+	// closeOpenTestRuns is set, then they are closed along with the plan, including
+	// failed ones and ones still waiting for a result.
+	CloseTestPlan(ctx context.Context, testPlanID int32, closeOpenTestRuns bool) (*dbsqlc.Report, error)
 	// ReopenTestPlan unlocks a closed test plan, only for its creator, the project owner or super admins
 	ReopenTestPlan(ctx context.Context, testPlanID int64, userID int64) error
 	ChangeEnvironment(ctx context.Context, projectID, envID int64) error
@@ -580,11 +583,11 @@ func openTestRunsError(testRuns []dbsqlc.ListTestRunsByPlanRow) error {
 	if len(notClosed) > 0 {
 		reasons = append(reasons, fmt.Sprintf("%d with a result that were not closed (%s)", len(notClosed), listed(notClosed)))
 	}
-	return fmt.Errorf("%w: %s. Record their results and close those test runs, then close the test plan",
+	return fmt.Errorf("%w: %s. Record their results and close those test runs, or choose to close all open test runs along with the test plan",
 		ErrTestPlanHasPendingRuns, strings.Join(reasons, " and "))
 }
 
-func (t *testPlanService) CloseTestPlan(ctx context.Context, testPlanID int32) (*dbsqlc.Report, error) {
+func (t *testPlanService) CloseTestPlan(ctx context.Context, testPlanID int32, closeOpenTestRuns bool) (*dbsqlc.Report, error) {
 	plan, err := t.queries.GetTestPlan(ctx, int64(testPlanID))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
@@ -597,20 +600,29 @@ func (t *testPlanService) CloseTestPlan(ctx context.Context, testPlanID int32) (
 		return nil, ErrTestPlanAlreadyClosed
 	}
 
-	testRuns, err := t.queries.ListTestRunsByPlan(ctx, sql.NullInt32{Int32: testPlanID, Valid: true})
-	if err != nil {
-		t.logger.Error("error listing test runs", "error", err)
-		return nil, err
-	}
-	if err := openTestRunsError(testRuns); err != nil {
-		return nil, err
-	}
-
 	closedAt := time.Now()
-	rowsAffected, err := t.queries.CloseTestPlan(ctx, dbsqlc.CloseTestPlanParams{
-		ID:       int64(testPlanID),
-		ClosedAt: common.NullTime(closedAt),
-	})
+	var rowsAffected int64
+	if closeOpenTestRuns {
+		// Closes the open test runs in the same statement as the plan, so a run
+		// recorded meanwhile is closed too instead of being left open on a closed plan
+		rowsAffected, err = t.queries.CloseTestPlanAndTestRuns(ctx, dbsqlc.CloseTestPlanAndTestRunsParams{
+			ID:       int64(testPlanID),
+			ClosedAt: common.NullTime(closedAt),
+		})
+	} else {
+		testRuns, listErr := t.queries.ListTestRunsByPlan(ctx, sql.NullInt32{Int32: testPlanID, Valid: true})
+		if listErr != nil {
+			t.logger.Error("error listing test runs", "error", listErr)
+			return nil, listErr
+		}
+		if openErr := openTestRunsError(testRuns); openErr != nil {
+			return nil, openErr
+		}
+		rowsAffected, err = t.queries.CloseTestPlan(ctx, dbsqlc.CloseTestPlanParams{
+			ID:       int64(testPlanID),
+			ClosedAt: common.NullTime(closedAt),
+		})
+	}
 	if err != nil {
 		return nil, err
 	}

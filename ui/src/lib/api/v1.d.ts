@@ -2084,7 +2084,7 @@ export interface paths {
         put?: never;
         /**
          * Close a Test Plan
-         * @description Closes and locks a Test Plan and generates its report. The plan stays closed if the report fails, then report is empty and the report can be generated from the project reports
+         * @description Closes and locks a Test Plan and generates its report. The plan stays closed if the report fails, then report is empty and the report can be generated from the project reports. Open test runs stop the plan from closing unless close_open_test_runs is set, then they are closed along with the plan, including failed ones and ones still waiting for a result
          */
         post: operations["CloseTestPlan"];
         delete?: never;
@@ -2846,6 +2846,14 @@ export interface components {
             new_password: string;
             old_password: string;
             user_id: number;
+        };
+        "schema.CloseTestPlanRequest": {
+            /**
+             * @description CloseOpenTestRuns closes the plan's open test runs along with it, including failed
+             *     ones and ones still waiting for a result. Without it, open test runs stop the plan
+             *     from closing.
+             */
+            close_open_test_runs?: boolean;
         };
         "schema.CloseTestPlanResponse": {
             message?: string;
@@ -7877,9 +7885,10 @@ export interface operations {
             };
             cookie?: never;
         };
+        /** @description Close options */
         requestBody?: {
             content: {
-                "application/json": Record<string, never>;
+                "application/json": components["schemas"]["schema.CloseTestPlanRequest"];
             };
         };
         responses: {
