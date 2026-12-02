@@ -48,7 +48,9 @@ export const Route = createFileRoute(
 function RouteComponent() {
   const { t } = useTranslation();
   const { projectId } = Route.useParams();
-  const { canEdit, canAdmin } = useProjectAccess(projectId);
+  const { can } = useProjectAccess(projectId);
+  const canManage = can("module.manage");
+  const canDelete = can("module.delete");
   const [features, setFeatures] = useState<Module[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -232,7 +234,7 @@ function RouteComponent() {
         <Heading size="lg" color="fg.heading">
           {t("features.index.title")}
         </Heading>
-        {canEdit && (
+        {canManage && (
           <Link
             to="/projects/$projectId/Features/CreateFeatureModuleForm"
             params={{ projectId }}
@@ -298,7 +300,7 @@ function RouteComponent() {
                   </Table.Cell>
                   <Table.Cell textAlign="end">
                     {/* Editors edit and freeze; deleting takes an admin */}
-                    {canEdit && (
+                    {canManage && (
                     <Menu.Root>
                       <Menu.Trigger asChild>
                         <IconButton
@@ -342,7 +344,7 @@ function RouteComponent() {
                                 {t("features.index.freeze_button")}
                               </Menu.Item>
                             )}
-                            {canAdmin && (
+                            {canDelete && (
                               <Menu.Item
                                 value="delete"
                                 color="fg.error"

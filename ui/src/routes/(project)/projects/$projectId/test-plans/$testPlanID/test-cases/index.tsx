@@ -82,8 +82,9 @@ function TestPlanTestCasesPage() {
   // A closed test plan is locked: testers and urgency cannot change until it is reopened
   const isLocked = Boolean(testPlanQuery.data?.is_locked);
   // Assigning testers and changing urgency take the editor role
-  const { canEdit } = useProjectAccess(projectId);
-  const readOnly = isLocked || !canEdit;
+  const { can } = useProjectAccess(projectId);
+  const canUpdatePlan = can("test_plan.update");
+  const readOnly = isLocked || !canUpdatePlan;
 
   const {
     data: testCasesResult,
@@ -231,7 +232,7 @@ function TestPlanTestCasesPage() {
               </HStack>
             </Stack>
 
-            {canEdit && (
+            {canUpdatePlan && (
               <AssignTesterDialog
                 users={testers}
                 buttonText={t("test_plans.assign_visible")}
@@ -347,7 +348,7 @@ function TestPlanTestCasesPage() {
                             <NativeSelect.Indicator />
                           </NativeSelect.Root>
                         )}
-                        {canEdit && (
+                        {canUpdatePlan && (
                           <AssignTesterDialog
                             users={testers}
                             buttonText={t("test_plans.assign_tester")}

@@ -1,7 +1,9 @@
 import { Box, Heading, Spinner, Text } from "@chakra-ui/react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useAssignTestersMutation } from "@/services/TesterService";
-import { useProjectMembersQuery } from "@/services/ProjectAccessService";
+import { useProjectCollaboratorsQuery } from "@/services/ProjectAccessService";
+import { useOrgMembersQuery } from "@/services/OrgsService";
+import { useProjectAccess } from "@/hooks/useProjectAccess";
 import { DynamicForm, FieldConfig } from "@/components/form";
 import { toaster } from "@/components/ui/toaster";
 import { useState } from "react";
@@ -22,17 +24,23 @@ function AddTesterPage() {
   const navigate = useNavigate();
   const [submitting, setSubmitting] = useState(false);
 
-  // Only project members can be testers; add people on the Members page first
-  const { data: membersData, isPending, isError } = useProjectMembersQuery(projectID);
+  // Only people with access to the project can be testers: members of its
+  // organization and its collaborators
+  const access = useProjectAccess(projectId);
+  const orgMembers = useOrgMembersQuery(access.orgId ?? 0, { enabled: !!access.orgId && !!access.orgRole });
+  const collaborators = useProjectCollaboratorsQuery(projectID);
 
-  if (isPending) return <Spinner size="lg" color="brand.solid" />;
-  if (isError) return <Text color="fg.error">{t("testers.error.load_users")}</Text>;
+  if (access.isLoading || collaborators.isPending) return <Spinner size="lg" color="brand.solid" />;
+  if (collaborators.isError) return <Text color="fg.error">{t("testers.error.load_users")}</Text>;
 
-  const members = membersData?.members ?? [];
-  const userOptions = members.map((m) => ({
-    label: `${m.display_name || m.email} (${t(`members.roles.${m.role}`)})`,
-    value: String(m.user_id),
-  }));
+  const people = new Map<number, string>();
+  for (const m of orgMembers.data?.members ?? []) {
+    people.set(m.user_id, `${m.display_name || m.email} (${m.role_name})`);
+  }
+  for (const c of collaborators.data?.collaborators ?? []) {
+    if (!people.has(c.user_id)) people.set(c.user_id, `${c.display_name || c.email} (${c.role_name})`);
+  }
+  const userOptions = [...people].map(([id, label]) => ({ label, value: String(id) }));
 
   const schema = z.object({
     user_id: z.coerce.number(),

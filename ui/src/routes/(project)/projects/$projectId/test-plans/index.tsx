@@ -62,7 +62,7 @@ export const Route = createFileRoute(
 
 function ListProjectTestPlans() {
   const { projectId } = Route.useParams();
-  const { canEdit, canAdmin } = useProjectAccess(projectId);
+  const { can } = useProjectAccess(projectId);
   const { t } = useTranslation();
   const [searchTerm, setSearchTerm] = useState("");
   const deleteMutation = useDeleteTestPlanMutation();
@@ -128,7 +128,7 @@ function ListProjectTestPlans() {
           </>
         }
         actions={
-          canEdit ? (
+          can("test_plan.create") ? (
             <Link to="/projects/$projectId/test-plans/new" params={{ projectId: `${projectId}` }}>
               <Button colorPalette="brand">
                 <IconPlus />
@@ -275,7 +275,7 @@ function ListProjectTestPlans() {
 
                     <Flex wrap="wrap" gap={2}>
                       {/* Running tests takes the editor role */}
-                      {!canEdit ? null : hasId ? (
+                      {!can("test_run.execute") ? null : hasId ? (
                         <Link
                           to="/projects/$projectId/test-plans/$testPlanID/execute"
                           params={{ projectId, testPlanID }}
@@ -309,7 +309,7 @@ function ListProjectTestPlans() {
                         </Button>
                       )}
 
-                      {canAdmin && (
+                      {can("test_plan.delete") && (
                         <ConfirmDialog
                           trigger={
                             <Button

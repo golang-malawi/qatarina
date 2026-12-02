@@ -24,7 +24,9 @@ const getFileName = (doc: { file_name?: string; file_path?: string }) => {
 function DocumentsPage() {
   const { t } = useTranslation();
   const { projectId } = Route.useParams();
-  const { canEdit, canAdmin } = useProjectAccess(projectId);
+  const { can } = useProjectAccess(projectId);
+  const canUpload = can("document.create");
+  const canDelete = can("document.delete");
   const queryClient = useQueryClient();
 
   const { data, isLoading, error } = useQuery({
@@ -60,7 +62,7 @@ function DocumentsPage() {
     <Box>
       <Flex justify="space-between" align="center" mb={4}>
         <Heading size="md">{t("documents.index.title")}</Heading>
-        {canEdit && (
+        {canUpload && (
           <Link to="/projects/$projectId/documents/new" params={{ projectId }}>
             <Button colorScheme="blue" size="sm">
               + {t("documents.index.add_button")}
@@ -113,7 +115,7 @@ function DocumentsPage() {
                       {t("documents.download")}
                     </a>
                   </Button>
-                  {canAdmin && (
+                  {canDelete && (
                     <Button
                       size="sm"
                       colorScheme="red"

@@ -213,7 +213,8 @@ function CommentItem({
   const formattedDate = formatCommentDate(comment.created_at);
   const isOwn = !!user?.user_id && comment.user_id === user.user_id;
   // Commenting, reacting and converting take the editor role
-  const { canEdit, canAdmin } = useProjectAccess(Route.useParams().projectId);
+  const { can } = useProjectAccess(Route.useParams().projectId);
+  const canComment = can("comment.create");
   const isEdited =
     !!comment.created_at && !!comment.updated_at && comment.updated_at !== comment.created_at;
 
@@ -274,9 +275,9 @@ function CommentItem({
         )}
 
         <HStack gap={2} mt={2} wrap="wrap" hidden={isEditing}>
-          {canEdit && <ReactButton onReact={handleReact} />}
+          {canComment && <ReactButton onReact={handleReact} />}
           <Button
-            hidden={!canEdit}
+            hidden={!canComment}
             size="2xs"
             variant="subtle"
             colorPalette="brand"
@@ -293,13 +294,13 @@ function CommentItem({
             colorPalette="green"
             borderRadius="full"
             px={2.5}
-            hidden={!canEdit}
+            hidden={!can("test_case.create")}
             onClick={() => comment.content && handleConvert(comment.content)}
           >
             <LuFilePlus />
             {t("test_plans.comments.convert", "Convert to Test Case")}
           </Button>
-          {isOwn && canEdit && (
+          {isOwn && canComment && (
             <Button
               size="2xs"
               variant="subtle"
@@ -312,8 +313,8 @@ function CommentItem({
               {t("test_plans.comments.edit", "Edit")}
             </Button>
           )}
-          {/* Editors delete their own comments; admins may remove any */}
-          {((isOwn && canEdit) || canAdmin) && (
+          {/* Commenters delete their own comments; comment.moderate removes any */}
+          {((isOwn && canComment) || can("comment.moderate")) && (
           <ConfirmDialog
             trigger={
               <Button size="2xs" variant="subtle" colorPalette="red" borderRadius="full" px={2.5}>
@@ -383,7 +384,7 @@ function TestPlanComments() {
   const { t } = useTranslation();
   const { user } = useAuth();
   const { projectId, testPlanID } = Route.useParams();
-  const { canEdit } = useProjectAccess(projectId);
+  const canComment = useProjectAccess(projectId).can("comment.create");
 
   const numericTestPlanId = Number(testPlanID);
   const { data, refetch, fetchNextPage, hasNextPage, isFetchingNextPage, isPending } =
@@ -497,7 +498,7 @@ function TestPlanComments() {
           borderBottomWidth="1px"
           borderColor="border.subtle"
           bg="bg.subtle"
-          hidden={!canEdit}
+          hidden={!canComment}
         >
           <Composer
             testPlanId={numericTestPlanId}

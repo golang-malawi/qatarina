@@ -40,7 +40,9 @@ export const Route = createFileRoute("/(project)/projects/$projectId/reports/")(
 function ReportsPage() {
   const { t } = useTranslation();
   const projectId = Route.useParams().projectId as string;
-  const { canEdit, canAdmin } = useProjectAccess(projectId);
+  const { can } = useProjectAccess(projectId);
+  const canGenerate = can("report.create");
+  const canDelete = can("report.delete");
 
   const { data, isLoading, error, refetch } = useReportsQuery(projectId);
   const reports: Report[] = data?.reports ?? [];
@@ -117,7 +119,7 @@ function ReportsPage() {
 
       <Flex justify="space-between" align="center" mb={4}>
         <Heading size="lg" color="fg.heading">{t("reports")}</Heading>
-        {canEdit && (
+        {canGenerate && (
           <Button colorPalette="brand" onClick={() => setIsOpen(true)}>
             {t("reports.create_new")}
           </Button>
@@ -218,7 +220,7 @@ function ReportsPage() {
                         <LuDownload />
                       </IconButton>
 
-                      {canAdmin && (
+                      {canDelete && (
                         <IconButton
                           aria-label={t("reports.delete")}
                           onClick={() => report.id && handleDelete(report.id)}

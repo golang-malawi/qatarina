@@ -74,6 +74,7 @@ import { useUsersQuery } from "@/services/UserService";
 import { useProjectTestersQuery } from "@/services/TesterService";
 import { useTranslation } from "react-i18next";
 import { useProjectAccess } from "@/hooks/useProjectAccess";
+import type { Permission } from "@/services/ProjectAccessService";
 import { useNavigate } from "@tanstack/react-router";
 import { useProjectsQuery } from "@/services/ProjectService";
 
@@ -91,12 +92,25 @@ type TestCaseListResponse =
 // Stable reference: an inline getRowId re-creates selection on every render
 const getTestCaseRowId = (row: TestCase) => String(row.id);
 
+// The permission each row action needs; view needs none beyond seeing the project
+const rowActionPermission: Record<string, Permission> = {
+  edit: "test_case.update",
+  branch: "test_case.create",
+  transfer: "test_case.update",
+  "toggle-draft": "test_case.update",
+  use: "test_plan.update",
+  delete: "test_case.delete",
+};
+
 export default function ListProjectTestCases() {
   const { projectId } = Route.useParams();
-  const { canEdit, canAdmin } = useProjectAccess(projectId);
+  const { can } = useProjectAccess(projectId);
   // Viewers can only view; deleting takes an admin, the rest an editor
   const allowedRowActions = (actions: AppTableRowAction<TestCase>[]) =>
-    actions.filter((a) => a.name === "view" || (a.name === "delete" ? canAdmin : canEdit));
+    actions.filter((a) => {
+      const needs = a.name ? rowActionPermission[a.name] : undefined;
+      return !needs || can(needs);
+    });
   const { t } = useTranslation();
   const navigate = useNavigate();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -466,7 +480,7 @@ export default function ListProjectTestCases() {
         alignItems={"flex-end"}
         className="actions"
       >
-        {canEdit && (
+        {can("test_case.create") && (
           <>
             <Link
               to={"/projects/$projectId/test-cases/new"}
@@ -540,7 +554,7 @@ export default function ListProjectTestCases() {
                   </Menu.Trigger>
                   <Menu.Positioner>
                     <Menu.Content bg="bg.surface" border="1px solid" borderColor="border.subtle" shadow="md">
-                      {canEdit && (
+                      {can("test_plan.update") && (
                         <Menu.Item value="use-session" onClick={handleBulkUseInTestSession}>
                           {t("test_cases.use_in_test_session")}
                         </Menu.Item>
@@ -548,12 +562,12 @@ export default function ListProjectTestCases() {
                       <Menu.Item value="export" onClick={handleExportClick}>
                         Export
                       </Menu.Item>
-                      {canEdit && (
+                      {can("test_case.update") && (
                         <Menu.Item value="transfer" onClick={handleBulkTransferClick}>
                           {t("test_cases.transfer")}
                         </Menu.Item>
                       )}
-                      {canAdmin && (
+                      {can("test_case.delete") && (
                         <Menu.Item value="delete" color="fg.error" onClick={() => setBulkDeleteOpen(true)}>
                           {t("test_cases.delete")}
                         </Menu.Item>
@@ -1365,7 +1379,7 @@ function TestCasesTable({
 function SuggestedTestCasesTab({ projectID }: { projectID: string }) {
   const { t } = useTranslation();
   // Reviewing suggestions takes the editor role
-  const { canEdit } = useProjectAccess(projectID);
+  const canEdit = useProjectAccess(projectID).can("test_case.update");
   const queryClient = useQueryClient();
   const { data, isLoading, error } = useSuggestedTestCasesQuery(projectID);
 

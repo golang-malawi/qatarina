@@ -84,7 +84,7 @@ function ViewTestPlan() {
   const { t } = useTranslation();
   const { projectId, testPlanID } = Route.useParams();
   // Running, closing and reopening the plan take the editor role
-  const { canEdit } = useProjectAccess(projectId);
+  const { can } = useProjectAccess(projectId);
   const [isClosing, setIsClosing] = useState(false);
   const matchRoute = useMatchRoute();
 
@@ -264,7 +264,7 @@ function ViewTestPlan() {
         }
         actions={
           <HStack gap={2} flexWrap="wrap">
-            {canEdit && (
+            {can("test_run.execute") && (
               <Link to="/projects/$projectId/test-plans/$testPlanID/execute" params={{ projectId, testPlanID }}>
                 <Button colorPalette="brand" variant="outline">
                   <IconPlayerPlay />
@@ -284,7 +284,7 @@ function ViewTestPlan() {
                 </Button>
               </>
             )}
-            {!canEdit ? null : testPlan.is_complete || isLocked ? (
+            {!can("test_plan.update") ? null : testPlan.is_complete || isLocked ? (
               <ConfirmDialog
                 title={t("test_plans.reopen.confirm_title")}
                 description={t("test_plans.reopen.confirm_description")}

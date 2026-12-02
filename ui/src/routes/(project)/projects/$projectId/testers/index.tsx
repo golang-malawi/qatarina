@@ -88,7 +88,7 @@ function ProjectTestersPage() {
         <Heading size="lg" color="fg.heading">
           {t("testers.project_title")}
         </Heading>
-        {access.canEdit && (
+        {access.can("tester.manage") && (
           <Button
             colorPalette="brand"
             onClick={() =>
@@ -129,7 +129,7 @@ function ProjectTestersPage() {
                 <Table.Cell>{tester.role}</Table.Cell>
                 <Table.Cell>
                   <Flex gap={2}>
-                    {access.canEdit && (
+                    {access.can("tester.manage") && (
                       <IconButton
                         aria-label={t("testers.actions.edit")}
                         onClick={() => handleEdit(tester.id)}
@@ -138,7 +138,7 @@ function ProjectTestersPage() {
                         children={<LuPencil />}
                       />
                     )}
-                    {access.canAdmin && (
+                    {access.can("tester.remove") && (
                       <IconButton
                         aria-label={t("testers.actions.delete")}
                         onClick={() => handleDelete(tester.id)}

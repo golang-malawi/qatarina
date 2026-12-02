@@ -75,7 +75,8 @@ function TestPlanTestRunsPage() {
   const { t } = useTranslation();
   const { projectId, testPlanID } = Route.useParams();
   // Closing a run takes the editor role
-  const { canEdit } = useProjectAccess(projectId);
+  const { can } = useProjectAccess(projectId);
+  const canExecute = can("test_run.execute");
 
   const [searchTerm, setSearchTerm] = useState("");
   const [envFilter, setEnvFilter] = useState<number | "all">("all");
@@ -428,7 +429,7 @@ function TestPlanTestRunsPage() {
                       attachmentCount={run.attachment_count}
                     />
 
-                    {canEdit && !run.is_closed && runId && (
+                    {canExecute && !run.is_closed && runId && (
                       <Button
                         alignSelf="start"
                         size="sm"

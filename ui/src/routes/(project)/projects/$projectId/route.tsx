@@ -25,7 +25,7 @@ export const Route = createFileRoute("/(project)/projects/$projectId")({
   component: RouteComponent,
 });
 
-const createProjectNavItems = (projectId: string, t: any, canAdmin: boolean): NavItem[] => {
+const createProjectNavItems = (projectId: string, t: any, showSettings: boolean): NavItem[] => {
   return [
     { path: `/projects/${projectId}`, name: t("projects.nav.overview"), icon: FiHome },
     {
@@ -59,12 +59,12 @@ const createProjectNavItems = (projectId: string, t: any, canAdmin: boolean): Na
       icon: MdInsights,
     },
     {
-      path: `/projects/${projectId}/members`,
-      name: t("projects.nav.members"),
+      path: `/projects/${projectId}/access`,
+      name: t("projects.nav.access"),
       icon: FiUserCheck,
     },
-    // Settings are for project admins only
-    ...(canAdmin
+    // Settings are shown to roles that can change some of them
+    ...(showSettings
       ? [
           {
             path: `/projects/${projectId}/settings`,
@@ -102,7 +102,11 @@ function RouteComponent() {
 
   return (
     <AppShell
-      sidebarItems={createProjectNavItems(projectId, t, access.canAdmin)}
+      sidebarItems={createProjectNavItems(
+        projectId,
+        t,
+        access.can("project.update") || access.can("project.manage_access") || access.can("project.transfer"),
+      )}
       sidebarHeader={
         <Flex direction="column" gap="1">
           <Text fontSize="sm" fontWeight="semibold" color="fg.heading">
@@ -110,11 +114,13 @@ function RouteComponent() {
           </Text>
           {!access.isLoading && (
             <Text fontSize="xs" color="fg.muted">
-              {access.isSuperAdmin && !access.isMember
-                ? t("members.your_role.super_admin")
-                : access.isMember
-                  ? t("members.your_role.member", { role: t(`members.roles.${access.role}`) })
-                  : t("members.your_role.read_only")}
+              {access.orgRole
+                ? t("access.sidebar.org_role", { org: access.orgName, role: access.orgRole })
+                : access.collaboratorRole
+                  ? t("access.sidebar.collaborator_role", { role: access.collaboratorRole })
+                  : access.isSuperAdmin
+                    ? t("access.sidebar.super_admin")
+                    : t("access.sidebar.read_only")}
             </Text>
           )}
         </Flex>

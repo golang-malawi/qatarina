@@ -89,7 +89,8 @@ export function TestCaseRelations({ projectId, testCaseId }: TestCaseRelationsPr
   const { data, isLoading, error } = useTestCaseRelationsQuery(testCaseId);
   const deleteMutation = useDeleteTestCaseRelationMutation();
   // Adding and removing relations take the editor role
-  const { canEdit } = useProjectAccess(projectId);
+  const { can } = useProjectAccess(projectId);
+  const canUpdate = can("test_case.update");
 
   // A relation shows on both test cases, so refresh every relations list
   const invalidateRelations = () =>
@@ -132,7 +133,7 @@ export function TestCaseRelations({ projectId, testCaseId }: TestCaseRelationsPr
         <Heading size="sm" color="fg.heading">
           {t("test_cases.relations.title")}
         </Heading>
-        {canEdit && (
+        {canUpdate && (
           <AddRelationDialog
             projectId={projectId}
             testCaseId={testCaseId}
@@ -182,7 +183,7 @@ export function TestCaseRelations({ projectId, testCaseId }: TestCaseRelationsPr
                         <strong>{other?.code}</strong> {other?.title}
                       </Text>
                     </Link>
-                    {canEdit && (
+                    {canUpdate && (
                     <ConfirmDialog
                       title={t("test_cases.relations.remove.title")}
                       description={t("test_cases.relations.remove.description", {
