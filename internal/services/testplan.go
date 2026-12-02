@@ -42,7 +42,8 @@ type TestPlanService interface {
 	// the test plan and ErrForbidden when someone else wrote it.
 	UpdateComment(ctx context.Context, req *schema.UpdateComment) (*schema.CommentResponseItem, []string, error)
 	// DeleteComment deletes a comment and its replies, returning the storage paths of their attachments
-	DeleteComment(ctx context.Context, commentID string) ([]string, error)
+	// DeleteComment deletes a comment on the test plan; only its author may, unless canModerate
+	DeleteComment(ctx context.Context, testPlanID int64, commentID string, userID int64, canModerate bool) ([]string, error)
 	CreateCommentAttachment(ctx context.Context, params dbsqlc.CreateCommentAttachmentParams) (*schema.CommentAttachment, error)
 	// SetCommentReaction sets a user's emoji reaction on a comment, replacing their earlier one,
 	// and returns the comment's reactions. It returns ErrNotFound when the comment is not on
@@ -51,7 +52,7 @@ type TestPlanService interface {
 	// RemoveCommentReaction removes a user's reaction from a comment and returns the comment's reactions
 	RemoveCommentReaction(ctx context.Context, testPlanID int64, commentID string, userID int64) ([]schema.CommentReaction, error)
 	GetCommentAttachment(ctx context.Context, attachmentID string) (*dbsqlc.TestPlanCommentAttachment, error)
-	ConvertCommentToTestCase(ctx context.Context, commentID string) (string, error)
+	ConvertCommentToTestCase(ctx context.Context, testPlanID int64, commentID string) (string, error)
 
 	BatchAssignTestCasesToPlan(context.Context, *schema.BatchAssignTestCasesToPlanRequest) (*dbsqlc.GetTestPlanRow, error)
 	// UpdateTestCaseUrgency sets the urgency of a test case within a test plan
@@ -766,11 +767,15 @@ func (t *testPlanService) CreateComment(ctx context.Context, req *schema.CreateC
 
 	var parentUUID uuid.NullUUID
 	if req.ParentCommentID != nil && *req.ParentCommentID != "" {
-		parsedUUID, err := uuid.Parse(*req.ParentCommentID)
+		// A reply must stay on the same test plan as the comment it answers
+		parentID, err := t.commentOnPlan(ctx, req.TestPlanID, *req.ParentCommentID)
 		if err != nil {
-			return nil, fmt.Errorf("invalid parent comment ID: %w", err)
+			if errors.Is(err, ErrNotFound) {
+				return nil, ErrParentCommentNotOnPlan
+			}
+			return nil, err
 		}
-		parentUUID = uuid.NullUUID{UUID: parsedUUID, Valid: true}
+		parentUUID = uuid.NullUUID{UUID: parentID, Valid: true}
 	}
 
 	row, err := t.queries.CreateComment(ctx, dbsqlc.CreateCommentParams{
@@ -1010,10 +1015,25 @@ func (t *testPlanService) RemoveCommentReaction(ctx context.Context, testPlanID 
 	return reactions[id.String()], nil
 }
 
-func (t *testPlanService) DeleteComment(ctx context.Context, commentID string) ([]string, error) {
+func (t *testPlanService) DeleteComment(ctx context.Context, testPlanID int64, commentID string, userID int64, canModerate bool) ([]string, error) {
 	id, err := uuid.Parse(commentID)
 	if err != nil {
+		return nil, ErrNotFound
+	}
+	comment, err := t.queries.GetComment(ctx, id)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrNotFound
+		}
 		return nil, err
+	}
+	// The comment must be on the plan the caller was authorized for
+	if comment.TestPlanID != testPlanID {
+		return nil, ErrNotFound
+	}
+	// Authors delete their own comments; project admins may remove any
+	if comment.UserID != userID && !canModerate {
+		return nil, ErrForbidden
 	}
 	// Collect file paths first, the attachment rows are removed by the cascading delete
 	paths, err := t.queries.ListCommentThreadAttachmentPaths(ctx, id)
@@ -1050,8 +1070,10 @@ func (t *testPlanService) GetCommentAttachment(ctx context.Context, attachmentID
 	return &row, nil
 }
 
-func (t *testPlanService) ConvertCommentToTestCase(ctx context.Context, commentID string) (string, error) {
-	cid, err := uuid.Parse(commentID)
+func (t *testPlanService) ConvertCommentToTestCase(ctx context.Context, testPlanID int64, commentID string) (string, error) {
+	// The comment must be on the plan the caller was authorized for, so a
+	// comment from another project can't be copied into a test case
+	cid, err := t.commentOnPlan(ctx, testPlanID, commentID)
 	if err != nil {
 		return "", err
 	}
@@ -1068,6 +1090,7 @@ func (t *testPlanService) ConvertCommentToTestCase(ctx context.Context, commentI
 
 var (
 	ErrTestPlanClosed           = errors.New("test plan is complete or locked and cannot be changed")
+	ErrParentCommentNotOnPlan   = errors.New("the comment being replied to is not on this test plan")
 	ErrTestPlanInvalidKind      = errors.New("test plan kind is not valid")
 	ErrTestPlanEmptyDescription = errors.New("test plan description must not be empty")
 	ErrTestPlanEnvironment      = errors.New("environment does not belong to the test plan's project")

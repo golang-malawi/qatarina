@@ -213,7 +213,7 @@ function CommentItem({
   const formattedDate = formatCommentDate(comment.created_at);
   const isOwn = !!user?.user_id && comment.user_id === user.user_id;
   // Commenting, reacting and converting take the editor role
-  const { canEdit } = useProjectAccess(Route.useParams().projectId);
+  const { canEdit, canAdmin } = useProjectAccess(Route.useParams().projectId);
   const isEdited =
     !!comment.created_at && !!comment.updated_at && comment.updated_at !== comment.created_at;
 
@@ -312,8 +312,8 @@ function CommentItem({
               {t("test_plans.comments.edit", "Edit")}
             </Button>
           )}
-          {/* Editors delete their own comments */}
-          {isOwn && canEdit && (
+          {/* Editors delete their own comments; admins may remove any */}
+          {((isOwn && canEdit) || canAdmin) && (
           <ConfirmDialog
             trigger={
               <Button size="2xs" variant="subtle" colorPalette="red" borderRadius="full" px={2.5}>

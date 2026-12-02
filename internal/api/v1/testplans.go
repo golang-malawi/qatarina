@@ -671,6 +671,9 @@ func CreateTestPlanComment(testPlanService services.TestPlanService, logger logg
 
 		comment, err := testPlanService.CreateComment(c.Context(), req)
 		if err != nil {
+			if errors.Is(err, services.ErrParentCommentNotOnPlan) {
+				return problemdetail.BadRequest(c, err.Error())
+			}
 			logger.Error(loggedmodule.ApiTestPlans, "failed to create comment", "error", err)
 			return problemdetail.ServerErrorProblem(c, "failed to create comment")
 		}
@@ -829,13 +832,27 @@ func nonNilReactions(reactions []schema.CommentReaction) []schema.CommentReactio
 // @Param   commentID  path string true "Comment ID"
 // @Success 200 {object} interface{}
 // @Failure 400 {object} problemdetail.ProblemDetail
+// @Failure 403 {object} problemdetail.ProblemDetail
+// @Failure 404 {object} problemdetail.ProblemDetail
 // @Failure 500 {object} problemdetail.ProblemDetail
 // @Router  /v1/test-plans/{testPlanID}/comments/{commentID} [delete]
 func DeleteTestPlanComment(testPlanService services.TestPlanService, storage config.StorageConfiguration, logger logging.Logger) fiber.Handler {
 	return func(c *fiber.Ctx) error {
-		commentID := c.Params("commentID")
-		attachmentPaths, err := testPlanService.DeleteComment(c.Context(), commentID)
+		testPlanID, err := c.ParamsInt("testPlanID")
 		if err != nil {
+			return problemdetail.BadRequest(c, "invalid testPlanID")
+		}
+		// Project admins may remove anyone's comment; everyone else only their own
+		access, _ := projectAccessFrom(c)
+		canModerate := access != nil && access.CanAdmin()
+		attachmentPaths, err := testPlanService.DeleteComment(c.Context(), int64(testPlanID), c.Params("commentID"), authutil.GetAuthUserID(c), canModerate)
+		if err != nil {
+			switch {
+			case errors.Is(err, services.ErrNotFound):
+				return problemdetail.NotFound(c, "comment not found")
+			case errors.Is(err, services.ErrForbidden):
+				return problemdetail.Forbidden(c, "you can only delete your own comments")
+			}
 			logger.Error(loggedmodule.ApiTestPlans, "failed to delete comment", "error", err)
 			return problemdetail.ServerErrorProblem(c, "failed to delete comment")
 		}
@@ -854,13 +871,20 @@ func DeleteTestPlanComment(testPlanService services.TestPlanService, storage con
 // @Param   commentID  path string true "Comment ID"
 // @Success 200 {object} interface{}
 // @Failure 400 {object} problemdetail.ProblemDetail
+// @Failure 404 {object} problemdetail.ProblemDetail
 // @Failure 500 {object} problemdetail.ProblemDetail
 // @Router  /v1/test-plans/{testPlanID}/comments/{commentID}/convert [post]
 func ConvertCommentToTestCase(testPlanService services.TestPlanService, logger logging.Logger) fiber.Handler {
 	return func(c *fiber.Ctx) error {
-		commentID := c.Params("commentID")
-		newID, err := testPlanService.ConvertCommentToTestCase(c.Context(), commentID)
+		testPlanID, err := c.ParamsInt("testPlanID")
 		if err != nil {
+			return problemdetail.BadRequest(c, "invalid testPlanID")
+		}
+		newID, err := testPlanService.ConvertCommentToTestCase(c.Context(), int64(testPlanID), c.Params("commentID"))
+		if err != nil {
+			if errors.Is(err, services.ErrNotFound) {
+				return problemdetail.NotFound(c, "comment not found")
+			}
 			logger.Error(loggedmodule.ApiTestPlans, "failed to convert comment", "error", err)
 			return problemdetail.ServerErrorProblem(c, "failed to convert comment")
 		}
