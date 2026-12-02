@@ -9,7 +9,7 @@ import { ErrorState, LoadingState } from "@/components/ui/page-states";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { toaster } from "@/components/ui/toaster";
 import { AccessAuditTable } from "@/components/access/AccessAuditTable";
-import { RoleSelect, UserSelect } from "@/components/access/pickers";
+import { RoleSelect, UserSearch } from "@/components/access/pickers";
 import { useAuth } from "@/hooks/isLoggedIn";
 import { useProjectAccess } from "@/hooks/useProjectAccess";
 import type { OrgRole } from "@/services/OrgsService";
@@ -164,7 +164,7 @@ function AddCollaborator({
         {t("access.collaborators.add_title")}
       </Text>
       <Flex gap={3} direction={{ base: "column", md: "row" }}>
-        <UserSelect value={userId} onChange={setUserId} excludeIds={collaborators.map((c) => c.user_id)} />
+        <UserSearch value={userId} onChange={setUserId} excludeIds={collaborators.map((c) => c.user_id)} />
         <RoleSelect roles={roles.filter((r) => !r.is_owner)} value={chosenRole} onChange={setRoleId} />
         <Button size="sm" colorPalette="brand" onClick={handleAdd} disabled={!userId} loading={addMutation.isPending}>
           {t("access.collaborators.add_button")}

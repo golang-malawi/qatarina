@@ -1,7 +1,7 @@
-import { useMemo } from "react";
-import { NativeSelect } from "@chakra-ui/react";
+import { useEffect, useState } from "react";
+import { Box, Input, NativeSelect, Stack, Text } from "@chakra-ui/react";
 import { useTranslation } from "react-i18next";
-import { useUsersQuery } from "@/services/UserService";
+import $api from "@/lib/api/query";
 import type { OrgRole } from "@/services/OrgsService";
 
 /** Picks one of an organization's roles. */
@@ -11,16 +11,18 @@ export function RoleSelect({
   onChange,
   disabled,
   placeholder,
+  width = "40",
 }: {
   roles: OrgRole[];
   value: number | "";
   onChange: (roleId: number) => void;
   disabled?: boolean;
   placeholder?: string;
+  width?: string;
 }) {
   const { t } = useTranslation();
   return (
-    <NativeSelect.Root size="sm" minW="36" disabled={disabled}>
+    <NativeSelect.Root size="sm" w={{ base: "full", md: width }} flexShrink={0} disabled={disabled}>
       <NativeSelect.Field
         aria-label={t("access.role")}
         value={value === "" ? "" : String(value)}
@@ -38,10 +40,22 @@ export function RoleSelect({
   );
 }
 
-type UserOption = { id: number; displayName: string; email: string };
+type FoundUser = { id: number; displayName: string; email: string };
 
-/** Picks a user, leaving out the ones already present. */
-export function UserSelect({
+function useDebounced(value: string, ms: number) {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const id = setTimeout(() => setDebounced(value), ms);
+    return () => clearTimeout(id);
+  }, [value, ms]);
+  return debounced;
+}
+
+/**
+ * Finds a user by name or email, searching the server as the person types,
+ * and leaving out the ones already present. Clearing value resets it.
+ */
+export function UserSearch({
   value,
   onChange,
   excludeIds,
@@ -51,24 +65,91 @@ export function UserSelect({
   excludeIds: Iterable<number | undefined>;
 }) {
   const { t } = useTranslation();
-  const { data } = useUsersQuery();
-  const options = useMemo(() => {
-    const excluded = new Set(excludeIds);
-    const users = (data as { users?: UserOption[] } | undefined)?.users ?? [];
-    return users.filter((u) => !excluded.has(u.id));
-  }, [data, excludeIds]);
+  const [text, setText] = useState("");
+  const [open, setOpen] = useState(false);
+  const keyword = useDebounced(text.trim(), 250);
+  const { data, isFetching } = $api.useQuery(
+    "get",
+    "/v1/users/query",
+    { params: { query: { keyword } } },
+    { enabled: open && keyword.length >= 2 },
+  );
+
+  // The parent clears the value after adding someone
+  useEffect(() => {
+    if (value === "") setText("");
+  }, [value]);
+
+  const excluded = new Set(excludeIds);
+  const results = ((data?.users ?? []) as FoundUser[]).filter((u) => !excluded.has(u.id));
+
+  const pick = (u: FoundUser) => {
+    onChange(String(u.id));
+    setText(u.displayName ? `${u.displayName} (${u.email})` : u.email);
+    setOpen(false);
+  };
 
   return (
-    <NativeSelect.Root size="sm" flex="2">
-      <NativeSelect.Field aria-label={t("access.user")} value={value} onChange={(e) => onChange(e.target.value)}>
-        <option value="">{t("access.choose_user")}</option>
-        {options.map((u) => (
-          <option key={u.id} value={String(u.id)}>
-            {u.displayName} ({u.email})
-          </option>
-        ))}
-      </NativeSelect.Field>
-      <NativeSelect.Indicator />
-    </NativeSelect.Root>
+    <Box position="relative" flex="1" minW={0}>
+      <Input
+        size="sm"
+        aria-label={t("access.user")}
+        placeholder={t("access.search_user")}
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value);
+          setOpen(true);
+          if (value) onChange("");
+        }}
+        onFocus={() => setOpen(true)}
+        onBlur={() => setTimeout(() => setOpen(false), 150)}
+      />
+      {open && keyword.length >= 2 && (
+        <Stack
+          position="absolute"
+          top="100%"
+          left={0}
+          right={0}
+          mt={1}
+          zIndex="dropdown"
+          bg="bg.surface"
+          border="sm"
+          borderColor="border.subtle"
+          borderRadius="md"
+          shadow="md"
+          gap={0}
+          maxH="64"
+          overflowY="auto"
+        >
+          {isFetching && results.length === 0 ? (
+            <Text px={3} py={2} fontSize="sm" color="fg.muted">
+              {t("access.loading")}
+            </Text>
+          ) : results.length === 0 ? (
+            <Text px={3} py={2} fontSize="sm" color="fg.muted">
+              {t("access.no_users_found")}
+            </Text>
+          ) : (
+            results.map((u) => (
+              <Box
+                key={u.id}
+                role="option"
+                cursor="pointer"
+                px={3}
+                py={2}
+                _hover={{ bg: "bg.muted" }}
+                onMouseDown={(e: React.MouseEvent) => e.preventDefault()}
+                onClick={() => pick(u)}
+              >
+                <Text fontSize="sm">{u.displayName || u.email}</Text>
+                <Text fontSize="xs" color="fg.muted">
+                  {u.email}
+                </Text>
+              </Box>
+            ))
+          )}
+        </Stack>
+      )}
+    </Box>
   );
 }

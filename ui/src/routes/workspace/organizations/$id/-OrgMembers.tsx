@@ -5,7 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { toaster } from "@/components/ui/toaster";
-import { RoleSelect, UserSelect } from "@/components/access/pickers";
+import { RoleSelect, UserSearch } from "@/components/access/pickers";
 import { useAuth } from "@/hooks/isLoggedIn";
 import { useOrgAccess } from "@/hooks/useOrgAccess";
 import {
@@ -92,7 +92,7 @@ function AddMember({ orgId, roles, members }: { orgId: string; roles: OrgRole[];
         {t("organizations.members.add_title")}
       </Text>
       <Flex gap={3} direction={{ base: "column", md: "row" }}>
-        <UserSelect value={userId} onChange={setUserId} excludeIds={members.map((m) => m.user_id)} />
+        <UserSearch value={userId} onChange={setUserId} excludeIds={members.map((m) => m.user_id)} />
         <RoleSelect roles={roles} value={chosenRole} onChange={setRoleId} />
         <Button size="sm" colorPalette="brand" onClick={handleAdd} disabled={!userId} loading={addMutation.isPending}>
           {t("organizations.members.add_button")}

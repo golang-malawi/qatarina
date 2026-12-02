@@ -16,8 +16,8 @@ export async function createUser(data: any) {
   return apiClient.request("post", "/v1/users", { body: data });
 }
 
-export function useSearchUsersQuery(params: Record<string, any>) {
-  return $api.useQuery("get", "/v1/users/query", { params });
+export function useSearchUsersQuery(keyword: string) {
+  return $api.useQuery("get", "/v1/users/query", { params: { query: { keyword } } });
 }
 
 export function useGetUserQuery(userID?: string, options?: { enabled?: boolean }) {

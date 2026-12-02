@@ -943,7 +943,6 @@
   "access.role": "Role",
   "access.actions": "Actions",
   "access.user": "User",
-  "access.choose_user": "Choose a user",
   "access.remove": "Remove",
   "access.you": "You",
   "access.deleted_user": "Deleted user",
@@ -1075,5 +1074,7 @@
   "users.delete_check.project_move_first": "It has collaborators. Move it to a team organization or remove them before deleting your account.",
   "users.delete_check.project_kept": "It is kept, and you will look after it.",
   "users.delete_check.keep": "Keep it as an inactive project",
-  "users.delete_check.delete": "Delete the project"
+  "users.delete_check.delete": "Delete the project",
+  "access.search_user": "Search by name or email",
+  "access.no_users_found": "No users found"
 }
