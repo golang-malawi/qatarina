@@ -23,6 +23,7 @@ function CreateProject() {
     code?: string;
     version: string;
     website_url?: string;
+    visibility?: "public" | "private";
     environments?: { name: string; description?: string; base_url?: string }[];
   }) => {
     try {
@@ -33,6 +34,7 @@ function CreateProject() {
           code: values.code!,
           version: values.version,
           website_url: values.website_url || "",
+          is_public: values.visibility !== "private",
           environments: values.environments || [],
         },
       });

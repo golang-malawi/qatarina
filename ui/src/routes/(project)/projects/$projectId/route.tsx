@@ -9,9 +9,11 @@ import {
   FiInbox,
   FiSettings,
   FiUsers,
+  FiUserCheck,
 } from "react-icons/fi";
 import { MdInsights } from "react-icons/md";
 import { useProjectQuery } from "@/services/ProjectService";
+import { useProjectAccess } from "@/hooks/useProjectAccess";
 import { AppShell } from "@/components/app-shell";
 import { requireAuth } from "@/lib/auth/require-auth";
 import { setLastProjectId } from "@/lib/last-project";
@@ -23,7 +25,7 @@ export const Route = createFileRoute("/(project)/projects/$projectId")({
   component: RouteComponent,
 });
 
-const createProjectNavItems = (projectId: string, t: any): NavItem[] => {
+const createProjectNavItems = (projectId: string, t: any, canAdmin: boolean): NavItem[] => {
   return [
     { path: `/projects/${projectId}`, name: t("projects.nav.overview"), icon: FiHome },
     {
@@ -57,10 +59,20 @@ const createProjectNavItems = (projectId: string, t: any): NavItem[] => {
       icon: MdInsights,
     },
     {
-      path: `/projects/${projectId}/settings`,
-      name: t("projects.nav.settings"),
-      icon: FiSettings,
+      path: `/projects/${projectId}/members`,
+      name: t("projects.nav.members"),
+      icon: FiUserCheck,
     },
+    // Settings are for project admins only
+    ...(canAdmin
+      ? [
+          {
+            path: `/projects/${projectId}/settings`,
+            name: t("projects.nav.settings"),
+            icon: FiSettings,
+          },
+        ]
+      : []),
   ];
 };
 
@@ -68,6 +80,7 @@ function RouteComponent() {
   const { t } = useTranslation();
   const { projectId } = Route.useParams();
   const { data: project, isLoading, error } = useProjectQuery(projectId!);
+  const access = useProjectAccess(projectId!);
 
   useEffect(() => {
     if (projectId) {
@@ -89,12 +102,21 @@ function RouteComponent() {
 
   return (
     <AppShell
-      sidebarItems={createProjectNavItems(projectId, t)}
+      sidebarItems={createProjectNavItems(projectId, t, access.canAdmin)}
       sidebarHeader={
         <Flex direction="column" gap="1">
           <Text fontSize="sm" fontWeight="semibold" color="fg.heading">
             {project?.title}
           </Text>
+          {!access.isLoading && (
+            <Text fontSize="xs" color="fg.muted">
+              {access.isSuperAdmin && !access.isMember
+                ? t("members.your_role.super_admin")
+                : access.isMember
+                  ? t("members.your_role.member", { role: t(`members.roles.${access.role}`) })
+                  : t("members.your_role.read_only")}
+            </Text>
+          )}
         </Flex>
       }
     />

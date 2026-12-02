@@ -22,6 +22,14 @@ export const projectCreationFields: FieldConfig[] = [
     placeholder: 'https://example.com',
     helperText: 'Optional: Your project website',
   }),
+  createFieldConfig('visibility', 'Visibility', 'select', {
+    options: [
+      { value: 'public', label: 'Public: anyone signed in can view it' },
+      { value: 'private', label: 'Private: only members can see it' },
+    ],
+    defaultValue: 'public',
+    helperText: 'Only members can change a project. You can change this later in the project settings.',
+  }),
 
   {
     name: 'environments',
