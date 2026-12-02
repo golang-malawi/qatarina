@@ -10,7 +10,6 @@ import (
 	"github.com/gofiber/fiber/v2"
 	"github.com/golang-malawi/qatarina/internal/api/authutil"
 	"github.com/golang-malawi/qatarina/internal/common"
-	"github.com/golang-malawi/qatarina/internal/database/dbsqlc"
 	"github.com/golang-malawi/qatarina/internal/logging"
 	"github.com/golang-malawi/qatarina/internal/logging/loggedmodule"
 	"github.com/golang-malawi/qatarina/internal/schema"
@@ -46,11 +45,12 @@ func ListUsers(userService services.UserService, logger logging.Logger) fiber.Ha
 //
 //	@ID				SearchUsers
 //	@Summary		Search all Users
-//	@Description	Search all Users
+//	@Description	Search active users by name or email, for picking someone to add. Only their ID, name and email are returned.
 //	@Tags			users
 //	@Accept			json
 //	@Produce		json
-//	@Success		200	{object}	interface{}
+//	@Param			keyword	query		string	true	"Name or email to search for"
+//	@Success		200		{object}	schema.CompactUserListResponse
 //	@Failure		400	{object}	problemdetail.ProblemDetail
 //	@Failure		500	{object}	problemdetail.ProblemDetail
 //	@Router			/v1/users/query [get]
@@ -61,16 +61,20 @@ func SearchUsers(userService services.UserService, logger logging.Logger) fiber.
 			return problemdetail.BadRequest(q, "missing keyword parameter")
 		}
 
-		users, err := userService.Search(q.Context(), keyword)
-		if err != nil {
-			if errors.Is(err, sql.ErrNoRows) {
-				logger.Error("error", "search error:", err)
-				return q.JSON([]dbsqlc.User{})
-			}
-
+		// The service reports no match as an error; that is an empty result here
+		users, _ := userService.Search(q.Context(), keyword)
+		// Only what's needed to pick someone: never the full user row, which
+		// holds the password hash
+		res := schema.CompactUserListResponse{Users: make([]schema.UserCompact, 0, len(users))}
+		for _, u := range users {
+			res.Users = append(res.Users, schema.UserCompact{
+				ID:          int64(u.ID),
+				DisplayName: u.DisplayName.String,
+				Email:       u.Email,
+			})
 		}
-
-		return q.JSON(users)
+		res.Total = len(res.Users)
+		return q.JSON(res)
 	}
 }
 

@@ -8928,8 +8928,16 @@ paths:
       - users
   /v1/users/query:
     get:
-      description: Search all Users
+      description: Search active users by name or email, for picking someone to add.
+        Only their ID, name and email are returned.
       operationId: SearchUsers
+      parameters:
+      - description: Name or email to search for
+        in: query
+        name: keyword
+        required: true
+        schema:
+          type: string
       requestBody:
         content:
           application/json:
@@ -8940,7 +8948,7 @@ paths:
           content:
             application/json:
               schema:
-                type: object
+                $ref: '#/components/schemas/schema.CompactUserListResponse'
           description: OK
         "400":
           content:

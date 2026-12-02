@@ -3108,7 +3108,7 @@ export interface paths {
         };
         /**
          * Search all Users
-         * @description Search all Users
+         * @description Search active users by name or email, for picking someone to add. Only their ID, name and email are returned.
          */
         get: operations["SearchUsers"];
         put?: never;
@@ -11464,7 +11464,10 @@ export interface operations {
     };
     SearchUsers: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description Name or email to search for */
+                keyword: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -11481,7 +11484,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": components["schemas"]["schema.CompactUserListResponse"];
                 };
             };
             /** @description Bad Request */
