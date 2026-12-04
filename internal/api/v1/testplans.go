@@ -643,6 +643,16 @@ func CreateTestPlanComment(testPlanService services.TestPlanService, logger logg
 			return problemdetail.BadRequest(c, "failed to parse request")
 		}
 
+		// The route is what was authorized, so it is the only source of the plan ID
+		testPlanID, err := c.ParamsInt("testPlanID", 0)
+		if err != nil || testPlanID <= 0 {
+			return problemdetail.BadRequest(c, "invalid test plan ID")
+		}
+		if req.TestPlanID != 0 && req.TestPlanID != int64(testPlanID) {
+			return problemdetail.BadRequest(c, "test_plan_id in request body and param do not match")
+		}
+		req.TestPlanID = int64(testPlanID)
+
 		// Comments are always posted as the signed-in user
 		req.UserID = authutil.GetAuthUserID(c)
 
@@ -650,18 +660,8 @@ func CreateTestPlanComment(testPlanService services.TestPlanService, logger logg
 			return problemdetail.BadRequest(c, "a comment needs either content or attachments")
 		}
 
-		// Extract testPlanID from route parameters if not populated in body
-		if req.TestPlanID == 0 {
-			testPlanID, err := c.ParamsInt("testPlanID")
-			if err != nil {
-				return problemdetail.BadRequest(c, "invalid test plan ID")
-			}
-			req.TestPlanID = int64(testPlanID)
-		}
-
 		// Verify that the test plan exists before proceeding
-		_, err := testPlanService.GetOneTestPlan(c.Context(), req.TestPlanID)
-		if err != nil {
+		if _, err := testPlanService.GetOneTestPlan(c.Context(), req.TestPlanID); err != nil {
 			if errors.Is(err, services.ErrNotFound) {
 				return problemdetail.NotFound(c, "test plan not found")
 			}
