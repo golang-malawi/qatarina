@@ -13,11 +13,14 @@ import (
 
 // Deleting an account must leave every project and organization with someone
 // who can manage it:
-//   - An organization where the user is the only owner and there are other
-//     members (a team, or their personal organization once they added
-//     people): deleting your own account is blocked until another member is
-//     made an owner. A super admin deleting someone else picks the new owner
-//     from its members, or becomes the owner of a team with nobody else.
+//   - An organization where the user is the only owner: deleting your own
+//     account is blocked, whether it is a team with other members (until
+//     another member is made an owner) or a team with nobody else in it
+//     (until it gets another owner or is deleted). The user's personal
+//     organization is the one exception while nobody else is in it; see the
+//     projects rule below. A super admin deleting someone else picks the new
+//     owner from its members, or becomes the owner of an organization with
+//     nobody else.
 //   - Projects in the user's personal organization while nobody else is in
 //     it: deleting your own account is blocked while one has collaborators;
 //     the others are kept as inactive projects, or deleted if asked. A super
@@ -104,14 +107,29 @@ func (s *accessServiceImpl) DeleteUser(ctx context.Context, actorID, userID int6
 			return err
 		}
 
+		// 0 when the user has no personal organization
+		personalOrgID, err := q.GetPersonalOrgID(ctx, int32(userID))
+		if err != nil {
+			if !errors.Is(err, sql.ErrNoRows) {
+				return err
+			}
+			personalOrgID = 0
+		}
+
 		for _, o := range check.Orgs {
 			orgID := int64(o.OrgID)
 			if selfDeletion {
-				if o.OtherMemberCount > 0 {
+				switch {
+				case o.OtherMemberCount > 0:
 					return ruleError("you are the only owner of %s; make another member an owner before deleting your account", o.Name)
+				case o.OrgID == personalOrgID:
+					// Nobody else is in their personal organization; its projects
+					// are settled below and a super admin can still manage it
+					continue
+				default:
+					// A team must not be left without an owner, even an empty one
+					return ruleError("you are the only owner of %s; add another owner, or delete the organization (it must have no projects), before deleting your account", o.Name)
 				}
-				// Nobody else is in it; a super admin can still manage it
-				continue
 			}
 			ownerID := newOwner[orgID]
 			if o.OtherMemberCount > 0 {
@@ -137,10 +155,6 @@ func (s *accessServiceImpl) DeleteUser(ctx context.Context, actorID, userID int6
 			handled[o.OrgID] = true
 		}
 		if len(check.PersonalProjects) > 0 {
-			personalOrgID, err := q.GetPersonalOrgID(ctx, int32(userID))
-			if err != nil {
-				return err
-			}
 			for _, p := range check.PersonalProjects {
 				if !selfDeletion {
 					continue
