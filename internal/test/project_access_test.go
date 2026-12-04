@@ -476,6 +476,35 @@ func TestDeletingOwnAccount(t *testing.T) {
 		}
 	})
 
+	t.Run("blocked while the only owner and member of a team", func(t *testing.T) {
+		owner := f.newUser(t)
+		orgID := f.newOrg(t, owner)
+		if err := f.access.DeleteUser(ctx, owner, owner, nil); !isRuleError(err) {
+			t.Fatalf("got %v, want a rule error", err)
+		}
+		if !f.orgAccess(t, owner, orgID).IsOwner {
+			t.Fatal("the failed deletion should leave the user as the team's owner")
+		}
+	})
+
+	t.Run("allowed once the empty team is deleted", func(t *testing.T) {
+		owner := f.newUser(t)
+		orgID := f.newOrg(t, owner)
+		if err := f.orgs.DeleteOrg(ctx, f.orgAccess(t, owner, orgID)); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.access.DeleteUser(ctx, owner, owner, nil); err != nil {
+			t.Fatalf("with no team left, the user should be able to delete their account: %v", err)
+		}
+	})
+
+	t.Run("a user with nothing to hand over can delete their account", func(t *testing.T) {
+		owner := f.newUser(t)
+		if err := f.access.DeleteUser(ctx, owner, owner, nil); err != nil {
+			t.Fatal(err)
+		}
+	})
+
 	t.Run("a sole personal project is kept inactive", func(t *testing.T) {
 		owner := f.newUser(t)
 		projectID := f.newProject(t, owner, 0, true)
@@ -540,5 +569,21 @@ func TestSuperAdminDeletingOwnerOfSharedPersonalOrg(t *testing.T) {
 	}
 	if f.orgAccess(t, superAdmin, personal).IsMember() {
 		t.Fatal("the super admin should not join when a member took over")
+	}
+}
+
+func TestSuperAdminDeletingSoleOwnerOfEmptyTeam(t *testing.T) {
+	f := newAccessFixture(t)
+	owner, superAdmin := f.newUser(t), f.newSuperAdmin(t)
+	orgID := f.newOrg(t, owner)
+
+	if err := f.access.DeleteUser(context.Background(), superAdmin, owner, nil); err != nil {
+		t.Fatalf("a super admin should be able to delete the owner of an empty team: %v", err)
+	}
+	if !f.orgAccess(t, superAdmin, orgID).IsOwner {
+		t.Fatal("the super admin should take over the empty team")
+	}
+	if f.orgAccess(t, owner, orgID).IsMember() {
+		t.Fatal("the deleted user's membership should have ended")
 	}
 }
