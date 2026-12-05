@@ -98,13 +98,13 @@ INSERT INTO projects (
     title, code, description, version, is_active, is_public, website_url,
     github_url, trello_url, jira_url, monday_url,
     owner_user_id, created_at, updated_at, deleted_at,
-    automated_testing_enabled, supported_runners
+    automated_testing_enabled, supported_runners, org_id
 )
 VALUES (
     $1, $2, $3, $4, $5, $6, $7,
     $8, $9, $10, $11,
     $12, $13, $14, $15,
-    $16, $17
+    $16, $17, $18
 )
 RETURNING id;
 
@@ -567,7 +567,9 @@ WHERE pc.assigned_to_id = sqlc.arg(user_id)
     SELECT 1 FROM test_runs tr
     WHERE tr.test_case_id = pc.test_case_id AND tr.test_plan_id = pc.test_plan_id AND tr.is_closed
   )
-  AND tp.is_complete IS NOT TRUE;
+  AND tp.is_complete IS NOT TRUE
+  -- Projects the user can still see; NULL counts every project
+  AND (sqlc.narg(projects)::int[] IS NULL OR tp.project_id = ANY(sqlc.narg(projects)::int[]));
 
 -- name: MarkAssignedTestCaseViewed :exec
 -- Marks the user's assignment of a test case in one test plan as viewed, or in every
@@ -928,7 +930,10 @@ INSERT INTO project_testers (
     project_id, user_id, role, is_active, created_at, updated_at
 ) VALUES (
     $1, $2, $3, $4, now(), now()
-);
+)
+-- A tester removed earlier is kept as an inactive row; adding them again reactivates it
+ON CONFLICT (project_id, user_id) DO UPDATE SET
+    role = EXCLUDED.role, is_active = EXCLUDED.is_active, updated_at = now();
 
 -- name: SearchProjectTesters :many
 SELECT
@@ -966,6 +971,7 @@ SELECT
 FROM project_testers pt
 INNER JOIN users u ON u.id = pt.user_id
 INNER JOIN projects p ON p.id = pt.project_id
+WHERE pt.is_active
 ORDER BY pt.created_at DESC;
 
 -- name: GetTestersByProject :many
@@ -978,7 +984,7 @@ u.last_login_at as tester_last_login_at
 FROM project_testers
 INNER JOIN users u ON u.id = project_testers.user_id
 INNER JOIN projects p ON p.id = project_testers.project_id
-WHERE project_id = $1;
+WHERE project_id = $1 AND project_testers.is_active;
 
 -- name: CreateProjectModules :one
 INSERT INTO modules(
@@ -1104,16 +1110,17 @@ WHERE id = $1;
 DELETE FROM pages WHERE id = $1;
 
 -- name: GetProjectCount :one
-SELECT COUNT(*) FROM projects;
+-- Counts only the projects the dashboard's viewer can see
+SELECT COUNT(*) FROM projects WHERE (sqlc.arg(all_projects)::bool OR id = ANY(sqlc.arg(project_ids)::int[]));
 
 -- name: GetTesterCount :one
-SELECT COUNT(DISTINCT user_id) FROM project_testers WHERE is_active = true;
+SELECT COUNT(DISTINCT user_id) FROM project_testers WHERE is_active = true AND (sqlc.arg(all_projects)::bool OR project_id = ANY(sqlc.arg(project_ids)::int[]));
 
 -- name: GetTesterCountByProject :one
 SELECT COUNT(DISTINCT user_id) FROM project_testers WHERE project_id = $1 AND is_active = true;
 
 -- name: GetTestCaseCount :one
-SELECT COUNT(*) FROM test_cases;
+SELECT COUNT(*) FROM test_cases WHERE (sqlc.arg(all_projects)::bool OR project_id = ANY(sqlc.arg(project_ids)::int[]));
 
 -- name: CountTestCasesByProject :one
 SELECT COUNT(*) FROM test_cases WHERE project_id = $1;
@@ -1141,17 +1148,19 @@ WHERE tr.test_plan_id = $1
 GROUP BY tc.id, tc.title, tr.test_plan_id;
 
 -- name: GetTestPlanCount :one
-SELECT COUNT(*) FROM test_plans;
+SELECT COUNT(*) FROM test_plans WHERE (sqlc.arg(all_projects)::bool OR project_id = ANY(sqlc.arg(project_ids)::int[]));
 
 -- name: GetTestPlanStatusRatio :one
 SELECT
 COUNT(*) FILTER (WHERE is_complete = true) AS closed,
 COUNT(*) FILTER (WHERE is_complete = false) AS open
-FROM test_plans;
+FROM test_plans
+WHERE (sqlc.arg(all_projects)::bool OR project_id = ANY(sqlc.arg(project_ids)::int[]));
 
 -- name: GetRecentProjects :many
 SELECT id, title AS name, updated_at
 FROM projects
+WHERE (sqlc.arg(all_projects)::bool OR id = ANY(sqlc.arg(project_ids)::int[]))
 ORDER BY updated_at DESC
 LIMIT 5;
 
@@ -1672,3 +1681,414 @@ UPDATE test_plans SET
   updated_by_id = sqlc.arg(updated_by_id),
   updated_at = NOW()
 WHERE id = sqlc.arg(id);
+
+-- ---------------------------------------------------------------------------
+-- Access control: organizations, roles and permissions (discussion #464)
+-- ---------------------------------------------------------------------------
+
+-- name: IsUserSuperAdmin :one
+SELECT COALESCE(is_super_admin, FALSE)::boolean FROM users WHERE id = $1;
+
+-- name: ListPermissions :many
+SELECT key, description FROM permissions ORDER BY key;
+
+-- name: GetProjectAccess :one
+-- A project's visibility and organization, and the user's role in the
+-- organization and as a collaborator on the project (0 when they have none)
+SELECT
+  p.id AS project_id,
+  p.org_id,
+  COALESCE(p.is_public, TRUE)::boolean AS is_public,
+  COALESCE(p.is_active, TRUE)::boolean AS is_active,
+  o.is_personal,
+  o.name AS org_name,
+  COALESCE(mr.id, 0)::int AS member_role_id,
+  COALESCE(mr.name, '')::text AS member_role_name,
+  COALESCE(mr.is_owner, FALSE)::boolean AS member_is_owner,
+  COALESCE(cr.id, 0)::int AS collaborator_role_id,
+  COALESCE(cr.name, '')::text AS collaborator_role_name,
+  COALESCE(cr.is_owner, FALSE)::boolean AS collaborator_is_owner
+FROM projects p
+INNER JOIN orgs o ON o.id = p.org_id
+LEFT JOIN org_members m ON m.org_id = p.org_id AND m.user_id = sqlc.arg(user_id) AND m.removed_at IS NULL
+LEFT JOIN org_roles mr ON mr.id = m.role_id
+LEFT JOIN project_collaborators c ON c.project_id = p.id AND c.user_id = sqlc.arg(user_id) AND c.removed_at IS NULL
+LEFT JOIN org_roles cr ON cr.id = c.role_id
+WHERE p.id = sqlc.arg(project_id);
+
+-- name: GetOrgAccess :one
+-- An organization and the user's role in it (0 when they are not a member)
+SELECT
+  o.id AS org_id,
+  o.name,
+  o.is_personal,
+  o.created_by_id,
+  COALESCE(r.id, 0)::int AS role_id,
+  COALESCE(r.name, '')::text AS role_name,
+  COALESCE(r.is_owner, FALSE)::boolean AS is_owner
+FROM orgs o
+LEFT JOIN org_members m ON m.org_id = o.id AND m.user_id = sqlc.arg(user_id) AND m.removed_at IS NULL
+LEFT JOIN org_roles r ON r.id = m.role_id
+WHERE o.id = sqlc.arg(org_id);
+
+-- name: ListRolePermissions :many
+SELECT DISTINCT permission FROM org_role_permissions
+WHERE role_id = ANY(sqlc.arg(role_ids)::int[]);
+
+-- name: ListVisibleProjectIDs :many
+-- Projects a user can see: public ones, and those where their role in the
+-- organization or as a collaborator grants project.view
+SELECT p.id FROM projects p
+WHERE COALESCE(p.is_public, TRUE)
+   OR EXISTS (
+     SELECT 1 FROM org_members m
+     INNER JOIN org_roles r ON r.id = m.role_id
+     WHERE m.org_id = p.org_id AND m.user_id = sqlc.arg(user_id) AND m.removed_at IS NULL
+       AND (r.is_owner OR EXISTS (
+       SELECT 1 FROM org_role_permissions rp WHERE rp.role_id = r.id AND rp.permission = 'project.view'
+     ))
+   )
+   OR EXISTS (
+     SELECT 1 FROM project_collaborators c
+     INNER JOIN org_roles r ON r.id = c.role_id
+     WHERE c.project_id = p.id AND c.user_id = sqlc.arg(user_id) AND c.removed_at IS NULL
+       AND (r.is_owner OR EXISTS (
+       SELECT 1 FROM org_role_permissions rp WHERE rp.role_id = r.id AND rp.permission = 'project.view'
+     ))
+   );
+
+-- name: HasProjectAccessGrant :one
+-- Whether the user is a member of the project's organization or a collaborator on it
+SELECT (EXISTS (
+  SELECT 1 FROM projects p
+  INNER JOIN org_members m ON m.org_id = p.org_id AND m.removed_at IS NULL
+  WHERE p.id = sqlc.arg(project_id) AND m.user_id = sqlc.arg(user_id)
+) OR EXISTS (
+  SELECT 1 FROM project_collaborators c
+  WHERE c.project_id = sqlc.arg(project_id) AND c.user_id = sqlc.arg(user_id) AND c.removed_at IS NULL
+))::boolean;
+
+-- ---- Organizations ------------------------------------------------------------
+
+-- name: CreateOrgWithKind :one
+INSERT INTO orgs (name, address, country, github_url, website_url, created_by_id, is_personal, created_at, updated_at)
+VALUES (sqlc.arg(name), sqlc.narg(address), sqlc.narg(country), sqlc.narg(github_url), sqlc.narg(website_url),
+        sqlc.arg(created_by_id), sqlc.arg(is_personal), NOW(), NOW())
+RETURNING id;
+
+-- name: GetPersonalOrgID :one
+SELECT id FROM orgs WHERE is_personal AND created_by_id = $1;
+
+-- name: ListOrgsForUser :many
+-- The organizations a user belongs to, with their role, personal one first
+SELECT o.id, o.name, o.address, o.country, o.github_url, o.website_url, o.created_by_id,
+       o.created_at, o.updated_at, o.is_personal,
+       r.id AS role_id, r.name AS role_name,
+       (SELECT COUNT(*) FROM org_members mm WHERE mm.org_id = o.id AND mm.removed_at IS NULL) AS member_count,
+       (SELECT COUNT(*) FROM projects p WHERE p.org_id = o.id) AS project_count
+FROM orgs o
+INNER JOIN org_members m ON m.org_id = o.id AND m.user_id = $1 AND m.removed_at IS NULL
+INNER JOIN org_roles r ON r.id = m.role_id
+ORDER BY o.is_personal DESC, o.name;
+
+-- name: ListAllOrgsWithCounts :many
+SELECT o.id, o.name, o.address, o.country, o.github_url, o.website_url, o.created_by_id,
+       o.created_at, o.updated_at, o.is_personal,
+       (SELECT COUNT(*) FROM org_members mm WHERE mm.org_id = o.id AND mm.removed_at IS NULL) AS member_count,
+       (SELECT COUNT(*) FROM projects p WHERE p.org_id = o.id) AS project_count
+FROM orgs o
+ORDER BY o.is_personal, o.name;
+
+-- name: GetOrgDetails :one
+SELECT o.id, o.name, o.address, o.country, o.github_url, o.website_url, o.created_by_id,
+       o.created_at, o.updated_at, o.is_personal,
+       (SELECT COUNT(*) FROM org_members mm WHERE mm.org_id = o.id AND mm.removed_at IS NULL) AS member_count,
+       (SELECT COUNT(*) FROM projects p WHERE p.org_id = o.id) AS project_count
+FROM orgs o
+WHERE o.id = $1;
+
+-- name: CountOrgProjects :one
+SELECT COUNT(*) FROM projects WHERE org_id = $1;
+
+-- name: ListOrgProjects :many
+SELECT * FROM projects WHERE org_id = $1 ORDER BY title;
+
+-- ---- Roles --------------------------------------------------------------------
+
+-- name: CreateOrgRole :one
+INSERT INTO org_roles (org_id, key, name, description, is_predefined, is_owner, created_at, updated_at)
+VALUES (sqlc.arg(org_id), sqlc.arg(key), sqlc.arg(name), sqlc.arg(description), sqlc.arg(is_predefined), sqlc.arg(is_owner), NOW(), NOW())
+RETURNING *;
+
+-- name: AddOrgRolePermissions :exec
+INSERT INTO org_role_permissions (role_id, permission)
+SELECT sqlc.arg(role_id)::int, UNNEST(sqlc.arg(permissions)::text[])
+ON CONFLICT DO NOTHING;
+
+-- name: ClearOrgRolePermissions :exec
+DELETE FROM org_role_permissions WHERE role_id = $1;
+
+-- name: UpdateOrgRole :execrows
+UPDATE org_roles SET name = sqlc.arg(name), description = sqlc.arg(description), updated_at = NOW()
+WHERE id = sqlc.arg(id);
+
+-- name: DeleteOrgRole :execrows
+DELETE FROM org_roles WHERE id = $1;
+
+-- name: GetOrgRole :one
+SELECT * FROM org_roles WHERE id = $1;
+
+-- name: GetOrgRoleByKey :one
+SELECT * FROM org_roles WHERE org_id = $1 AND key = $2;
+
+-- name: ListOrgRoles :many
+SELECT r.id, r.org_id, r.key, r.name, r.description, r.is_predefined, r.is_owner, r.created_at, r.updated_at,
+  COALESCE(ARRAY(SELECT rp.permission FROM org_role_permissions rp WHERE rp.role_id = r.id ORDER BY rp.permission), '{}')::text[] AS permissions,
+  (SELECT COUNT(*) FROM org_members m WHERE m.role_id = r.id AND m.removed_at IS NULL) AS member_count,
+  (SELECT COUNT(*) FROM project_collaborators c WHERE c.role_id = r.id AND c.removed_at IS NULL) AS collaborator_count
+FROM org_roles r
+WHERE r.org_id = $1
+ORDER BY r.is_owner DESC, r.is_predefined DESC, r.name;
+
+-- name: CountRoleAssignments :one
+SELECT (
+  (SELECT COUNT(*) FROM org_members m WHERE m.role_id = sqlc.arg(role_id) AND m.removed_at IS NULL)
+  + (SELECT COUNT(*) FROM project_collaborators c WHERE c.role_id = sqlc.arg(role_id) AND c.removed_at IS NULL)
+)::bigint;
+
+-- ---- Organization members -------------------------------------------------------
+
+-- name: ListOrgMembers :many
+SELECT
+  m.id, m.org_id, m.user_id, m.role_id, m.created_at, m.updated_at,
+  r.name AS role_name, r.is_owner,
+  COALESCE(u.display_name, '')::text AS display_name,
+  u.email,
+  (u.deleted_at IS NOT NULL)::boolean AS user_deleted
+FROM org_members m
+INNER JOIN org_roles r ON r.id = m.role_id
+INNER JOIN users u ON u.id = m.user_id
+WHERE m.org_id = $1 AND m.removed_at IS NULL
+ORDER BY r.is_owner DESC, u.display_name;
+
+-- name: GetActiveOrgMember :one
+SELECT m.id, m.org_id, m.user_id, m.role_id, r.is_owner, r.name AS role_name
+FROM org_members m
+INNER JOIN org_roles r ON r.id = m.role_id
+WHERE m.org_id = $1 AND m.user_id = $2 AND m.removed_at IS NULL;
+
+-- name: AddOrgMember :one
+INSERT INTO org_members (org_id, user_id, role_id, added_by_id, created_at, updated_at)
+VALUES (sqlc.arg(org_id), sqlc.arg(user_id), sqlc.arg(role_id), sqlc.narg(added_by_id), NOW(), NOW())
+RETURNING id;
+
+-- name: UpdateOrgMemberRole :execrows
+UPDATE org_members SET role_id = sqlc.arg(role_id), updated_at = NOW()
+WHERE org_id = sqlc.arg(org_id) AND user_id = sqlc.arg(user_id) AND removed_at IS NULL;
+
+-- name: RemoveOrgMember :execrows
+UPDATE org_members SET removed_at = NOW(), updated_at = NOW()
+WHERE org_id = $1 AND user_id = $2 AND removed_at IS NULL;
+
+-- name: CountOrgOwners :one
+SELECT COUNT(*) FROM org_members m
+INNER JOIN org_roles r ON r.id = m.role_id
+WHERE m.org_id = $1 AND r.is_owner AND m.removed_at IS NULL;
+
+-- name: ListOrgMembershipsForUser :many
+SELECT m.org_id, r.name AS role_name, r.is_owner, o.is_personal, o.name AS org_name
+FROM org_members m
+INNER JOIN org_roles r ON r.id = m.role_id
+INNER JOIN orgs o ON o.id = m.org_id
+WHERE m.user_id = $1 AND m.removed_at IS NULL;
+
+-- ---- Project collaborators -------------------------------------------------------
+
+-- name: ListProjectCollaborators :many
+SELECT
+  c.id, c.project_id, c.user_id, c.role_id, c.added_by_id, c.created_at, c.updated_at,
+  r.name AS role_name,
+  COALESCE(u.display_name, '')::text AS display_name,
+  u.email,
+  (u.deleted_at IS NOT NULL)::boolean AS user_deleted
+FROM project_collaborators c
+INNER JOIN org_roles r ON r.id = c.role_id
+INNER JOIN users u ON u.id = c.user_id
+WHERE c.project_id = $1 AND c.removed_at IS NULL
+ORDER BY u.display_name;
+
+-- name: GetActiveProjectCollaborator :one
+SELECT * FROM project_collaborators
+WHERE project_id = $1 AND user_id = $2 AND removed_at IS NULL;
+
+-- name: AddProjectCollaborator :one
+INSERT INTO project_collaborators (project_id, user_id, role_id, added_by_id, created_at, updated_at)
+VALUES (sqlc.arg(project_id), sqlc.arg(user_id), sqlc.arg(role_id), sqlc.narg(added_by_id), NOW(), NOW())
+RETURNING id;
+
+-- name: UpdateProjectCollaboratorRole :execrows
+UPDATE project_collaborators SET role_id = sqlc.arg(role_id), updated_at = NOW()
+WHERE project_id = sqlc.arg(project_id) AND user_id = sqlc.arg(user_id) AND removed_at IS NULL;
+
+-- name: RemoveProjectCollaborator :execrows
+UPDATE project_collaborators SET removed_at = NOW(), updated_at = NOW()
+WHERE project_id = $1 AND user_id = $2 AND removed_at IS NULL;
+
+-- name: RemoveAllProjectCollaborators :many
+-- Ends every collaboration on a project, e.g. when it moves to another
+-- organization, whose roles differ
+UPDATE project_collaborators SET removed_at = NOW(), updated_at = NOW()
+WHERE project_id = $1 AND removed_at IS NULL
+RETURNING user_id;
+
+-- name: ListCollaborationsForUser :many
+SELECT project_id FROM project_collaborators
+WHERE user_id = $1 AND removed_at IS NULL;
+
+-- name: DeactivateProjectTestersWithoutAccess :exec
+-- A tester must have access to the project, so testers who lost it (as an
+-- organization member and as a collaborator) stop being testers. Rows are kept for history.
+UPDATE project_testers pt SET is_active = FALSE, updated_at = NOW()
+FROM projects p
+WHERE p.id = pt.project_id AND pt.project_id = $1 AND pt.is_active
+  AND NOT EXISTS (
+    SELECT 1 FROM org_members m
+    WHERE m.org_id = p.org_id AND m.user_id = pt.user_id AND m.removed_at IS NULL
+  )
+  AND NOT EXISTS (
+    SELECT 1 FROM project_collaborators c
+    WHERE c.project_id = pt.project_id AND c.user_id = pt.user_id AND c.removed_at IS NULL
+  );
+
+-- name: DeactivateOrgTestersWithoutAccess :exec
+UPDATE project_testers pt SET is_active = FALSE, updated_at = NOW()
+FROM projects p
+WHERE p.id = pt.project_id AND p.org_id = $1 AND pt.is_active
+  AND NOT EXISTS (
+    SELECT 1 FROM org_members m
+    WHERE m.org_id = p.org_id AND m.user_id = pt.user_id AND m.removed_at IS NULL
+  )
+  AND NOT EXISTS (
+    SELECT 1 FROM project_collaborators c
+    WHERE c.project_id = pt.project_id AND c.user_id = pt.user_id AND c.removed_at IS NULL
+  );
+
+-- name: DeactivateUserTesters :exec
+UPDATE project_testers SET is_active = FALSE, updated_at = NOW()
+WHERE user_id = $1 AND is_active;
+
+-- name: SetProjectVisibility :execrows
+UPDATE projects SET is_public = sqlc.arg(is_public), updated_at = NOW()
+WHERE id = sqlc.arg(id);
+
+-- name: SetProjectOrg :execrows
+UPDATE projects SET org_id = sqlc.arg(org_id), updated_at = NOW()
+WHERE id = sqlc.arg(id);
+
+-- ---- Audit -------------------------------------------------------------------------
+
+-- name: InsertAccessAudit :exec
+INSERT INTO access_audit (
+  org_id, project_id, actor_user_id, target_user_id, action, old_value, new_value, reason, created_at
+) VALUES (
+  sqlc.narg(org_id), sqlc.narg(project_id), sqlc.narg(actor_user_id), sqlc.narg(target_user_id), sqlc.arg(action),
+  sqlc.narg(old_value), sqlc.narg(new_value), sqlc.narg(reason), NOW()
+);
+
+-- name: ListProjectAccessAudit :many
+SELECT
+  a.id, a.org_id, a.project_id, a.actor_user_id, a.target_user_id, a.action,
+  a.old_value, a.new_value, a.reason, a.created_at,
+  COALESCE(actor.display_name, '')::text AS actor_name,
+  COALESCE(target.display_name, '')::text AS target_name
+FROM access_audit a
+LEFT JOIN users actor ON actor.id = a.actor_user_id
+LEFT JOIN users target ON target.id = a.target_user_id
+WHERE a.project_id = $1
+ORDER BY a.created_at DESC, a.id DESC
+LIMIT $2 OFFSET $3;
+
+-- name: CountProjectAccessAudit :one
+SELECT COUNT(*) FROM access_audit WHERE project_id = $1;
+
+-- name: ListOrgAccessAudit :many
+SELECT
+  a.id, a.org_id, a.project_id, a.actor_user_id, a.target_user_id, a.action,
+  a.old_value, a.new_value, a.reason, a.created_at,
+  COALESCE(actor.display_name, '')::text AS actor_name,
+  COALESCE(target.display_name, '')::text AS target_name
+FROM access_audit a
+LEFT JOIN users actor ON actor.id = a.actor_user_id
+LEFT JOIN users target ON target.id = a.target_user_id
+WHERE a.org_id = $1 AND a.project_id IS NULL
+ORDER BY a.created_at DESC, a.id DESC
+LIMIT $2 OFFSET $3;
+
+-- name: CountOrgAccessAudit :one
+SELECT COUNT(*) FROM access_audit WHERE org_id = $1 AND project_id IS NULL;
+
+-- ---- Account deletion -------------------------------------------------------------
+
+-- name: ListPersonalProjectsForDeletion :many
+-- Projects in a user's personal organization, with how many collaborators each has
+SELECT p.id, p.title,
+  (SELECT COUNT(*) FROM project_collaborators c WHERE c.project_id = p.id AND c.removed_at IS NULL) AS collaborator_count
+FROM projects p
+INNER JOIN orgs o ON o.id = p.org_id
+WHERE o.is_personal AND o.created_by_id = $1
+ORDER BY p.title;
+
+-- name: ListOrgsWhereLastOwner :many
+-- Organizations where the user is the only owner: team ones, and their
+-- personal one once it has other members
+SELECT o.id, o.name,
+  (SELECT COUNT(*) FROM org_members mm WHERE mm.org_id = o.id AND mm.removed_at IS NULL AND mm.user_id <> sqlc.arg(user_id)) AS other_member_count
+FROM orgs o
+INNER JOIN org_members m ON m.org_id = o.id AND m.user_id = sqlc.arg(user_id) AND m.removed_at IS NULL
+INNER JOIN org_roles r ON r.id = m.role_id AND r.is_owner
+WHERE (NOT o.is_personal OR EXISTS (
+    SELECT 1 FROM org_members pm
+    WHERE pm.org_id = o.id AND pm.user_id <> sqlc.arg(user_id) AND pm.removed_at IS NULL
+  ))
+  AND NOT EXISTS (
+    SELECT 1 FROM org_members om
+    INNER JOIN org_roles orr ON orr.id = om.role_id AND orr.is_owner
+    WHERE om.org_id = o.id AND om.user_id <> sqlc.arg(user_id) AND om.removed_at IS NULL
+  )
+ORDER BY o.name;
+
+-- name: ProjectIDForTestCase :one
+SELECT COALESCE(project_id, 0)::int FROM test_cases WHERE id = $1;
+
+-- name: ProjectIDForTestPlan :one
+SELECT project_id FROM test_plans WHERE id = $1;
+
+-- name: ProjectIDForTestRun :one
+SELECT project_id FROM test_runs WHERE id = $1;
+
+-- name: ProjectIDForTestRunResult :one
+SELECT tr.project_id FROM test_run_results r
+INNER JOIN test_runs tr ON tr.id = r.test_run_id
+WHERE r.id = $1;
+
+-- name: ProjectIDForModule :one
+SELECT project_id FROM modules WHERE id = $1;
+
+-- name: ProjectIDForPage :one
+SELECT project_id FROM pages WHERE id = $1;
+
+-- name: ProjectIDForEnvironment :one
+SELECT COALESCE(project_id, 0)::int FROM environments WHERE id = $1;
+
+-- name: ProjectIDForReport :one
+SELECT project_id FROM reports WHERE id = $1;
+
+-- name: ProjectIDForDocument :one
+SELECT project_id::int FROM project_documents WHERE id = $1;
+
+-- name: UpdateTesterRoleInProject :execrows
+UPDATE project_testers SET role = sqlc.arg(role), updated_at = NOW()
+WHERE project_id = sqlc.arg(project_id) AND user_id = sqlc.arg(user_id) AND is_active;
+
+-- name: DeleteTesterFromProject :execrows
+DELETE FROM project_testers WHERE project_id = $1 AND user_id = $2;

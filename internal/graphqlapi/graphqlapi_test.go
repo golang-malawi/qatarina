@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/gofiber/fiber/v2"
+	"github.com/golang-jwt/jwt/v4"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -82,17 +83,57 @@ func (fakeTesters) FindByProjectID(context.Context, int64) ([]schema.Tester, err
 	return []schema.Tester{{UserID: 9, ProjectID: 5, Name: "Tess", Role: "tester"}}, nil
 }
 
+// fakeAccess lets the signed-in user see only the given projects.
+type fakeAccess struct {
+	services.AccessService
+	visible []int64
+}
+
+func (a fakeAccess) VisibleProjects(context.Context, int64) (services.ProjectFilter, error) {
+	filter := services.ProjectFilter{IDs: map[int64]struct{}{}}
+	for _, id := range a.visible {
+		filter.IDs[id] = struct{}{}
+	}
+	return filter, nil
+}
+
 func newTestApp(t *testing.T) *fiber.App {
+	return newTestAppSeeing(t, int64(project.ID))
+}
+
+// newTestAppSeeing serves GraphQL to a signed-in user who can see only the
+// given projects.
+func newTestAppSeeing(t *testing.T, visible ...int64) *fiber.App {
 	t.Helper()
 	s, err := NewSchema(Services{
 		Projects: fakeProjects{}, TestPlans: fakeTestPlans{}, TestCases: fakeTestCases{},
-		TestRuns: fakeTestRuns{}, Testers: fakeTesters{},
+		TestRuns: fakeTestRuns{}, Testers: fakeTesters{}, Access: fakeAccess{visible: visible},
 	}, nopLogger{})
 	require.NoError(t, err, "schema must parse and every field must have a resolver")
 
 	app := fiber.New()
+	// Stands in for the authentication middleware, which stores the verified JWT
+	app.Use(func(c *fiber.Ctx) error {
+		c.Locals("user", &jwt.Token{Claims: jwt.MapClaims{"UserID": float64(1)}})
+		return c.Next()
+	})
 	app.Post("/graphql", Handler(s))
 	return app
+}
+
+func TestPrivateProjectIsHidden(t *testing.T) {
+	// The user can see no project, as with a private project they aren't a member of
+	app := newTestAppSeeing(t)
+
+	code, out := post(t, app, `{"query":"{ project(id: \"5\") { title } projects { id } testCase(id: \"`+caseID.String()+`\") { code } testPlans(projectId: \"5\") { id } }"}`)
+	require.Equal(t, 200, code)
+	require.Nil(t, out["errors"])
+
+	data := out["data"].(map[string]any)
+	assert.Nil(t, data["project"])
+	assert.Empty(t, data["projects"])
+	assert.Nil(t, data["testCase"])
+	assert.Empty(t, data["testPlans"])
 }
 
 func post(t *testing.T, app *fiber.App, body string) (int, map[string]any) {

@@ -16,8 +16,8 @@ export async function createUser(data: any) {
   return apiClient.request("post", "/v1/users", { body: data });
 }
 
-export function useSearchUsersQuery(params: Record<string, any>) {
-  return $api.useQuery("get", "/v1/users/query", { params });
+export function useSearchUsersQuery(keyword: string) {
+  return $api.useQuery("get", "/v1/users/query", { params: { query: { keyword } } });
 }
 
 export function useGetUserQuery(userID?: string, options?: { enabled?: boolean }) {
@@ -35,8 +35,11 @@ export function useInviteUserMutation(email: string) {
   return apiClient.request("post", `/v1/users/invite/{email}`, { params: { path: { email: email }}, body: {} });
 }
 
-export function deleteUserByID(userID: string) {
-  return apiClient.request("delete", `/v1/users/{userID}`,  { params: { path: { userID } } });
+export function deleteUserByID(
+  userID: string,
+  body: components["schemas"]["schema.DeleteUserRequest"] = {},
+) {
+  return apiClient.request("delete", `/v1/users/{userID}`, { params: { path: { userID } }, body });
 }
 
 export type ResetPasswordRequest =

@@ -5,8 +5,8 @@ import { DynamicForm, FieldConfig } from "@/components/form";
 import { toaster } from "@/components/ui/toaster";
 import { z } from "zod";
 import {
-  useTesterQuery,
-  useUpdateTesterRoleMutation,
+  useProjectTestersQuery,
+  useUpdateProjectTesterRoleMutation,
 } from "@/services/TesterService";
 import { useTranslation } from "react-i18next";
 
@@ -20,12 +20,14 @@ function EditTesterPage() {
   const { t } = useTranslation();
   const { projectId, testerId } = Route.useParams();
   const navigate = useNavigate();
-  const updateMutation = useUpdateTesterRoleMutation();
+  const updateMutation = useUpdateProjectTesterRoleMutation();
   const [submitting, setSubmitting] = useState(false);
-  const { data: testerData, isPending, isError } = useTesterQuery(testerId);
+  // The tester as they are on this project (a user can be a tester on several)
+  const { data: testersData, isPending, isError } = useProjectTestersQuery(Number(projectId));
+  const testerData = testersData?.testers?.find((tester) => String(tester.user_id) === testerId);
 
   if (isPending) return <Spinner size="lg" color="brand.solid" />;
-  if (isError) return <Text color="fg.error">{t("testers.error.load_single")}</Text>;
+  if (isError || !testerData) return <Text color="fg.error">{t("testers.error.load_single")}</Text>;
 
   const schema = z.object({
     role: z.enum([
@@ -59,7 +61,7 @@ function EditTesterPage() {
     setSubmitting(true);
     try {
       await updateMutation.mutateAsync({
-        params: { path: { testerID: testerId } },
+        params: { path: { projectID: Number(projectId), userID: Number(testerId) } },
         body: { role: values.role },
       });
       toaster.success({ title: t("testers.edit.success") });
