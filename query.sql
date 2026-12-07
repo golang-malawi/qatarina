@@ -1497,7 +1497,17 @@ WITH RECURSIVE thread AS (
 SELECT a.storage_path FROM test_plan_comment_attachments a
 WHERE a.comment_id IN (SELECT id FROM thread);
 
+-- name: GetCommentProject :one
+-- The project of the test plan a comment is on
+SELECT p.id, p.code
+FROM test_plan_comments c
+JOIN test_plans tp ON tp.id = c.test_plan_id
+JOIN projects p ON p.id = tp.project_id
+WHERE c.id = $1;
+
 -- name: ConvertCommentToTestCase :one
+-- test_kind has no comment-specific kind, so the test case is a general one,
+-- and it gets the project's next code like any other test case
 INSERT INTO test_cases (
     id, project_id, created_by_id, kind, code, title, description,
     is_draft, created_at, updated_at
@@ -1506,8 +1516,8 @@ SELECT
     sqlc.arg(new_test_id)::uuid,
     tp.project_id,
     c.user_id,
-    'comment-derived',
-    '',
+    'general',
+    sqlc.arg(code)::text,
     'From Comment',
     c.content,
     false,
