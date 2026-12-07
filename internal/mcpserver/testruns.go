@@ -9,6 +9,7 @@ import (
 
 	"github.com/golang-malawi/qatarina/internal/database/dbsqlc"
 	"github.com/golang-malawi/qatarina/internal/schema"
+	"github.com/golang-malawi/qatarina/internal/services"
 	"github.com/mark3labs/mcp-go/mcp"
 )
 
@@ -157,6 +158,9 @@ func (s *Server) getTestRun(ctx context.Context, req mcp.CallToolRequest) (*mcp.
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
+	if errResult := s.authorizeResource(ctx, services.ResourceTestRun, testRunID, services.PermProjectView); errResult != nil {
+		return errResult, nil
+	}
 	testRun, err := s.testRunService.GetOneTestRun(ctx, testRunID)
 	if err != nil {
 		return lookupError("test run", testRunID, err), nil
@@ -204,6 +208,14 @@ func (s *Server) recordTestResult(ctx context.Context, req mcp.CallToolRequest) 
 		return mcp.NewToolResultError("actual_result must not be empty"), nil
 	}
 
+	// Recording a result is editing: the plan and the test case must both be in
+	// a project the caller can edit
+	if errResult := s.authorizeID(ctx, services.ResourceTestPlan, testPlanID, services.PermTestRunExecute); errResult != nil {
+		return errResult, nil
+	}
+	if errResult := s.authorizeResource(ctx, services.ResourceTestCase, testCaseID, services.PermTestRunExecute); errResult != nil {
+		return errResult, nil
+	}
 	plan, err := s.testPlanService.GetOneTestPlan(ctx, testPlanID)
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
@@ -288,6 +300,9 @@ func (s *Server) recordTestComment(ctx context.Context, req mcp.CallToolRequest)
 	}
 	if strings.TrimSpace(content) == "" {
 		return mcp.NewToolResultError("content must not be empty"), nil
+	}
+	if errResult := s.authorizeResource(ctx, services.ResourceTestRun, testRunID, services.PermCommentCreate); errResult != nil {
+		return errResult, nil
 	}
 	if _, err := s.testRunService.GetOneTestRun(ctx, testRunID); err != nil {
 		return lookupError("test run", testRunID, err), nil

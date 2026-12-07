@@ -22,6 +22,13 @@ export const projectCreationFields: FieldConfig[] = [
     placeholder: 'https://example.com',
     helperText: 'Optional: Your project website',
   }),
+  createFieldConfig('visibility', 'Visibility', 'select', {
+    options: [
+      { value: 'public', label: 'Public' },
+      { value: 'private', label: 'Private' },
+    ],
+    defaultValue: 'public',
+  }),
 
   {
     name: 'environments',

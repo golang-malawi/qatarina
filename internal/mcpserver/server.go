@@ -23,6 +23,7 @@ type Server struct {
 	logger logging.Logger
 	mcp    *server.MCPServer
 
+	accessService   services.AccessService
 	authService     services.AuthService
 	userService     services.UserService
 	projectService  services.ProjectService
@@ -40,13 +41,15 @@ func New(cfg *config.Config, logger logging.Logger) *Server {
 	rawDB := cfg.OpenDB()
 	dbConn := dbsqlc.New(rawDB)
 	moduleService := services.NewModuleService(dbConn, cfg.Platform.GetMaxModuleDepth())
+	accessService := services.NewAccessService(rawDB.DB, dbConn, logger)
 
 	s := &Server{
 		config:          cfg,
 		logger:          logger,
 		authService:     services.NewAuthService(&cfg.Auth, dbConn, logger),
 		userService:     services.NewUserService(dbConn, logger, cfg.SMTP),
-		projectService:  services.NewProjectService(dbConn, logger, moduleService),
+		accessService:   accessService,
+		projectService:  services.NewProjectService(rawDB.DB, dbConn, logger, moduleService, accessService),
 		testCaseService: services.NewTestCaseService(rawDB.DB, dbConn, logger),
 		testPlanService: services.NewTestPlanService(dbConn, logger, cfg.Reports.GetDir()),
 		testerService:   services.NewTesterService(dbConn, logger),
@@ -111,7 +114,7 @@ func (s *Server) registerTools() {
 
 	s.mcp.AddTool(
 		mcp.NewTool("list_projects",
-			mcp.WithDescription("List all projects on the QATARINA platform."),
+			mcp.WithDescription("List the QATARINA projects you can see: public projects and the private ones you are a member of."),
 			mcp.WithReadOnlyHintAnnotation(true),
 			mcp.WithDestructiveHintAnnotation(false),
 		),

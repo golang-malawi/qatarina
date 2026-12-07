@@ -51,3 +51,26 @@ func TestServeStoredFile(t *testing.T) {
 		})
 	}
 }
+
+func TestStoredFileOwner(t *testing.T) {
+	tests := []struct {
+		key      string
+		wantKind string
+		wantID   string
+		wantOK   bool
+	}{
+		{"documents/12/abc-plan.pdf", "project", "12", true},
+		{"test-results/0b6c7c1e-1111-4111-8111-111111111111/a1/shot.png", "test run result", "0b6c7c1e-1111-4111-8111-111111111111", true},
+		// Unknown folders and keys without an owner are never served
+		{"reports/1/report.pdf", "", "", false},
+		{"documents/plan.pdf", "", "", false},
+		{"documents//plan.pdf", "", "", false},
+		{"", "", "", false},
+	}
+	for _, tt := range tests {
+		kind, id, ok := storedFileOwner(tt.key)
+		if string(kind) != tt.wantKind || id != tt.wantID || ok != tt.wantOK {
+			t.Errorf("storedFileOwner(%q) = %q, %q, %v; want %q, %q, %v", tt.key, kind, id, ok, tt.wantKind, tt.wantID, tt.wantOK)
+		}
+	}
+}

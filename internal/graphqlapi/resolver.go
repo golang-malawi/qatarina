@@ -16,8 +16,10 @@ import (
 	"github.com/google/uuid"
 	"github.com/graph-gophers/graphql-go"
 
+	"github.com/golang-malawi/qatarina/internal/database/dbsqlc"
 	"github.com/golang-malawi/qatarina/internal/logging"
 	"github.com/golang-malawi/qatarina/internal/logging/loggedmodule"
+	"github.com/golang-malawi/qatarina/internal/schema"
 	"github.com/golang-malawi/qatarina/internal/services"
 )
 
@@ -31,6 +33,8 @@ type Services struct {
 	TestCases services.TestCaseService
 	TestRuns  services.TestRunService
 	Testers   services.TesterService
+	// Access decides which projects each request may see
+	Access services.AccessService
 }
 
 // Resolver is the root resolver for the Query type.
@@ -84,6 +88,9 @@ func (r *Resolver) Projects(ctx context.Context) ([]*projectResolver, error) {
 	if err != nil {
 		return nil, r.fail("projects", err)
 	}
+	if projects, err = keepVisible(r, ctx, projects, projectIDOf); err != nil {
+		return nil, r.fail("projects", err)
+	}
 	out := make([]*projectResolver, len(projects))
 	for i := range projects {
 		out[i] = &projectResolver{root: r, p: projects[i]}
@@ -100,6 +107,12 @@ func (r *Resolver) Project(ctx context.Context, args struct{ ID graphql.ID }) (*
 }
 
 func (r *Resolver) projectByID(ctx context.Context, id int64) (*projectResolver, error) {
+	// A project the user can't see resolves to null, as if it didn't exist
+	if ok, err := r.canSee(ctx, id); err != nil {
+		return nil, r.fail("project", err)
+	} else if !ok {
+		return nil, nil
+	}
 	p, err := r.svc.Projects.FindByID(ctx, id)
 	if err != nil {
 		if isNotFound(err) {
@@ -113,6 +126,9 @@ func (r *Resolver) projectByID(ctx context.Context, id int64) (*projectResolver,
 func (r *Resolver) SearchProjects(ctx context.Context, args struct{ Keyword string }) ([]*projectResolver, error) {
 	projects, err := r.svc.Projects.Search(ctx, args.Keyword)
 	if err != nil {
+		return nil, r.fail("searchProjects", err)
+	}
+	if projects, err = keepVisible(r, ctx, projects, projectIDOf); err != nil {
 		return nil, r.fail("searchProjects", err)
 	}
 	out := make([]*projectResolver, len(projects))
@@ -136,6 +152,9 @@ func (r *Resolver) TestPlans(ctx context.Context, args struct{ ProjectID *graphq
 	if err != nil {
 		return nil, r.fail("testPlans", err)
 	}
+	if plans, err = keepVisible(r, ctx, plans, func(p schema.TestPlanResponseItem) int64 { return int64(p.ProjectID) }); err != nil {
+		return nil, r.fail("testPlans", err)
+	}
 	return wrapTestPlans(r, plans), nil
 }
 
@@ -155,10 +174,20 @@ func (r *Resolver) testPlanByID(ctx context.Context, id int64) (*testPlanResolve
 		}
 		return nil, r.fail("testPlan", err)
 	}
+	if ok, err := r.canSee(ctx, int64(plan.ProjectID)); err != nil {
+		return nil, r.fail("testPlan", err)
+	} else if !ok {
+		return nil, nil
+	}
 	return &testPlanResolver{root: r, tp: *plan}, nil
 }
 
 func (r *Resolver) testPlansByProject(ctx context.Context, projectID int64) ([]*testPlanResolver, error) {
+	if ok, err := r.canSee(ctx, projectID); err != nil {
+		return nil, r.fail("testPlans", err)
+	} else if !ok {
+		return []*testPlanResolver{}, nil
+	}
 	plans, err := r.svc.TestPlans.FindAllByProjectID(ctx, projectID)
 	if err != nil {
 		if isNotFound(err) {
@@ -183,6 +212,9 @@ func (r *Resolver) TestCases(ctx context.Context, args struct{ ProjectID *graphq
 	if err != nil {
 		return nil, r.fail("testCases", err)
 	}
+	if cases, err = keepVisible(r, ctx, cases, func(tc dbsqlc.TestCase) int64 { return int64(tc.ProjectID.Int32) }); err != nil {
+		return nil, r.fail("testCases", err)
+	}
 	return wrapTestCases(r, cases), nil
 }
 
@@ -202,10 +234,20 @@ func (r *Resolver) testCaseByID(ctx context.Context, id string) (*testCaseResolv
 		}
 		return nil, r.fail("testCase", err)
 	}
+	if ok, err := r.canSee(ctx, int64(tc.ProjectID.Int32)); err != nil {
+		return nil, r.fail("testCase", err)
+	} else if !ok {
+		return nil, nil
+	}
 	return &testCaseResolver{root: r, tc: testCaseFromRow(tc)}, nil
 }
 
 func (r *Resolver) testCasesByProject(ctx context.Context, projectID int64) ([]*testCaseResolver, error) {
+	if ok, err := r.canSee(ctx, projectID); err != nil {
+		return nil, r.fail("testCases", err)
+	} else if !ok {
+		return []*testCaseResolver{}, nil
+	}
 	cases, err := r.svc.TestCases.FindAllByProjectID(ctx, projectID)
 	if err != nil {
 		if isNotFound(err) {
@@ -230,6 +272,9 @@ func (r *Resolver) TestRuns(ctx context.Context, args struct{ ProjectID *graphql
 	if err != nil {
 		return nil, r.fail("testRuns", err)
 	}
+	if runs, err = keepVisible(r, ctx, runs, func(tr dbsqlc.TestRun) int64 { return int64(tr.ProjectID) }); err != nil {
+		return nil, r.fail("testRuns", err)
+	}
 	return wrapTestRuns(r, runs), nil
 }
 
@@ -245,10 +290,20 @@ func (r *Resolver) TestRun(ctx context.Context, args struct{ ID graphql.ID }) (*
 		}
 		return nil, r.fail("testRun", err)
 	}
+	if ok, err := r.canSee(ctx, int64(run.ProjectID)); err != nil {
+		return nil, r.fail("testRun", err)
+	} else if !ok {
+		return nil, nil
+	}
 	return &testRunResolver{root: r, tr: testRunFromModel(run)}, nil
 }
 
 func (r *Resolver) testRunsByProject(ctx context.Context, projectID int64) ([]*testRunResolver, error) {
+	if ok, err := r.canSee(ctx, projectID); err != nil {
+		return nil, r.fail("testRuns", err)
+	} else if !ok {
+		return []*testRunResolver{}, nil
+	}
 	runs, err := r.svc.TestRuns.FindAllByProjectID(ctx, projectID)
 	if err != nil {
 		if isNotFound(err) {
@@ -269,7 +324,11 @@ func (r *Resolver) Testers(ctx context.Context, args struct{ ProjectID *graphql.
 		}
 		return r.testersByProject(ctx, id)
 	}
-	testers, err := r.svc.Testers.FindAll(ctx)
+	filter, err := r.visible(ctx)
+	if err != nil {
+		return nil, r.fail("testers", err)
+	}
+	testers, err := r.svc.Testers.FindAll(ctx, filter)
 	if err != nil {
 		return nil, r.fail("testers", err)
 	}
@@ -288,10 +347,20 @@ func (r *Resolver) Tester(ctx context.Context, args struct{ UserID graphql.ID })
 		}
 		return nil, r.fail("tester", err)
 	}
+	if ok, err := r.canSee(ctx, t.ProjectID); err != nil {
+		return nil, r.fail("tester", err)
+	} else if !ok {
+		return nil, nil
+	}
 	return &testerResolver{root: r, t: *t}, nil
 }
 
 func (r *Resolver) testersByProject(ctx context.Context, projectID int64) ([]*testerResolver, error) {
+	if ok, err := r.canSee(ctx, projectID); err != nil {
+		return nil, r.fail("testers", err)
+	} else if !ok {
+		return []*testerResolver{}, nil
+	}
 	testers, err := r.svc.Testers.FindByProjectID(ctx, projectID)
 	if err != nil {
 		if isNotFound(err) {

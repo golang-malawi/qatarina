@@ -31,6 +31,7 @@ import {
 import { createReportFields } from "@/data/forms/report-field-configs";
 import { AppDialog } from "@/components/ui/app-dialog";
 import { useTranslation } from "react-i18next";
+import { useProjectAccess } from "@/hooks/useProjectAccess";
 
 export const Route = createFileRoute("/(project)/projects/$projectId/reports/")({
   component: ReportsPage,
@@ -39,6 +40,9 @@ export const Route = createFileRoute("/(project)/projects/$projectId/reports/")(
 function ReportsPage() {
   const { t } = useTranslation();
   const projectId = Route.useParams().projectId as string;
+  const { can } = useProjectAccess(projectId);
+  const canGenerate = can("report.create");
+  const canDelete = can("report.delete");
 
   const { data, isLoading, error, refetch } = useReportsQuery(projectId);
   const reports: Report[] = data?.reports ?? [];
@@ -115,9 +119,11 @@ function ReportsPage() {
 
       <Flex justify="space-between" align="center" mb={4}>
         <Heading size="lg" color="fg.heading">{t("reports")}</Heading>
-        <Button colorPalette="brand" onClick={() => setIsOpen(true)}>
-          {t("reports.create_new")}
-        </Button>
+        {canGenerate && (
+          <Button colorPalette="brand" onClick={() => setIsOpen(true)}>
+            {t("reports.create_new")}
+          </Button>
+        )}
       </Flex>
 
       <AppDialog
@@ -214,15 +220,17 @@ function ReportsPage() {
                         <LuDownload />
                       </IconButton>
 
-                      <IconButton
-                        aria-label={t("reports.delete")}
-                        onClick={() => report.id && handleDelete(report.id)}
-                        colorPalette="danger"
-                        size="sm"
-                        loading={deleteMutation.isPending}
-                      >
-                        <LuTrash />
-                      </IconButton>
+                      {canDelete && (
+                        <IconButton
+                          aria-label={t("reports.delete")}
+                          onClick={() => report.id && handleDelete(report.id)}
+                          colorPalette="danger"
+                          size="sm"
+                          loading={deleteMutation.isPending}
+                        >
+                          <LuTrash />
+                        </IconButton>
+                      )}
                     </Flex>
                   </Table.Cell>
                 </Table.Row>

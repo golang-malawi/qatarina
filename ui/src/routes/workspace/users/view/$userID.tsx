@@ -15,6 +15,15 @@ import ErrorAlert from "@/components/ui/error-alert";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { toaster } from "@/components/ui/toaster";
 import { useTranslation } from "react-i18next";
+import { useState } from "react";
+import { useAccountDeletionCheckQuery } from "@/services/ProjectAccessService";
+import { OwnedProjectsDecisions } from "@/components/users/OwnedProjectsDecisions";
+import {
+  DeletionDecisions,
+  deletionReady as isDeletionReady,
+  deletionRequest,
+  noDecisions,
+} from "@/components/users/owned-projects";
 
 export const Route = createFileRoute("/workspace/users/view/$userID")({
   component: ViewUserProfile,
@@ -35,10 +44,17 @@ function ViewUserProfile() {
   const canEditUser = isOwnProfile || loggedInUserProfile?.is_super_admin === true;
   const canDeactivate = isOwnProfile || loggedInUserProfile?.is_super_admin === true;
 
+  // Projects the user owns must be handed over or settled first
+  const { data: deletionCheck, refetch: refetchOwned } = useAccountDeletionCheckQuery(Number(userID), {
+    enabled: canDeactivate && Number(userID) > 0,
+  });
+  const [decisions, setDecisions] = useState<DeletionDecisions>(noDecisions);
+  const deletionReady = isDeletionReady(deletionCheck, isOwnProfile, decisions);
+
   const handleDeactivate = async () => {
     try {
       // openapi-fetch does not throw on 4xx/5xx; it returns { error } instead.
-      const { error: deactivateError } = await deleteUserByID(userID);
+      const { error: deactivateError } = await deleteUserByID(userID, deletionRequest(decisions));
       if (deactivateError) {
         toaster.error({
           title: t("users.view.deactivate_failed"),
@@ -156,7 +172,19 @@ function ViewUserProfile() {
               confirmLabel={t("users.view.deactivate_button")}
               cancelLabel={t("common.cancel")}
               onConfirm={handleDeactivate}
-            />
+              onOpen={() => {
+                setDecisions(noDecisions);
+                refetchOwned();
+              }}
+              confirmDisabled={!deletionReady}
+            >
+              <OwnedProjectsDecisions
+                check={deletionCheck}
+                selfDeletion={isOwnProfile}
+                decisions={decisions}
+                onChange={setDecisions}
+              />
+            </ConfirmDialog>
           )}
         </Stack>
       </Flex>

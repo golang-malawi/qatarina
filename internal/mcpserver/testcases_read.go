@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/golang-malawi/qatarina/internal/database/dbsqlc"
 	"github.com/golang-malawi/qatarina/internal/schema"
 	"github.com/golang-malawi/qatarina/internal/services"
 	"github.com/mark3labs/mcp-go/mcp"
@@ -70,6 +71,9 @@ func (s *Server) getTestCase(ctx context.Context, req mcp.CallToolRequest) (*mcp
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
+	if errResult := s.authorizeResource(ctx, services.ResourceTestCase, testCaseID, services.PermProjectView); errResult != nil {
+		return errResult, nil
+	}
 	testCase, err := s.testCaseService.FindByID(ctx, testCaseID)
 	if err != nil {
 		return lookupError("test case", testCaseID, err), nil
@@ -101,7 +105,7 @@ func (s *Server) searchTestCases(ctx context.Context, req mcp.CallToolRequest) (
 	pageNum, pageSize := page(req)
 
 	if projectID != 0 {
-		if _, errResult := s.loadProject(ctx, projectID); errResult != nil {
+		if errResult := s.authorizeProject(ctx, projectID, services.PermProjectView); errResult != nil {
 			return errResult, nil
 		}
 		params := services.TestCaseQueryParams{Page: pageNum, PageSize: pageSize, Search: query}
@@ -115,10 +119,15 @@ func (s *Server) searchTestCases(ctx context.Context, req mcp.CallToolRequest) (
 		})
 	}
 
+	filter, errResult := s.visibleProjects(ctx)
+	if errResult != nil {
+		return errResult, nil
+	}
 	testCases, err := s.testCaseService.Search(ctx, query)
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
+	testCases = onlyVisible(testCases, filter, func(tc dbsqlc.TestCase) int64 { return int64(tc.ProjectID.Int32) })
 	start := min((pageNum-1)*pageSize, len(testCases))
 	end := min(start+pageSize, len(testCases))
 	return jsonResult(schema.TestCaseListResponse{
@@ -171,21 +180,15 @@ func (s *Server) projectAndPlanArgs(ctx context.Context, req mcp.CallToolRequest
 	if err != nil {
 		return 0, 0, mcp.NewToolResultError(err.Error())
 	}
-	if _, errResult := s.loadProject(ctx, projectID); errResult != nil {
+	if errResult := s.authorizeProject(ctx, projectID, services.PermProjectView); errResult != nil {
 		return 0, 0, errResult
 	}
 	testPlanID, err := optionalID(req, "test_plan_id")
 	if err != nil {
 		return 0, 0, mcp.NewToolResultError(err.Error())
 	}
-	if testPlanID != 0 {
-		plan, err := s.testPlanService.GetOneTestPlan(ctx, testPlanID)
-		if err != nil {
-			return 0, 0, mcp.NewToolResultError(err.Error())
-		}
-		if int64(plan.ProjectID) != projectID {
-			return 0, 0, mcp.NewToolResultError(fmt.Sprintf("test plan %d belongs to project %d, not project %d", testPlanID, plan.ProjectID, projectID))
-		}
+	if errResult := s.checkInProject(ctx, services.ResourceTestPlan, testPlanID, projectID); errResult != nil {
+		return 0, 0, errResult
 	}
 	return projectID, testPlanID, nil
 }

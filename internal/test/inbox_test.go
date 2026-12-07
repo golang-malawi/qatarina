@@ -38,7 +38,7 @@ func TestInbox_OneRowPerTestPlanAndClosedPlansAreHistory(t *testing.T) {
 	}
 	unseen := func() int64 {
 		t.Helper()
-		n, err := svc.CountUnseenAssignedToUser(ctx, f.ownerID)
+		n, err := svc.CountUnseenAssignedToUser(ctx, f.ownerID, nil)
 		if err != nil {
 			t.Fatalf("CountUnseenAssignedToUser: %v", err)
 		}
@@ -55,6 +55,13 @@ func TestInbox_OneRowPerTestPlanAndClosedPlansAreHistory(t *testing.T) {
 	}
 	if n := unseen(); n != 2 {
 		t.Errorf("unseen = %d, want 2", n)
+	}
+	// Limited to the projects the user can see, as the REST inbox does
+	if n, err := svc.CountUnseenAssignedToUser(ctx, f.ownerID, []int32{f.projectID}); err != nil || n != 2 {
+		t.Errorf("unseen in the project = %d (%v), want 2", n, err)
+	}
+	if n, err := svc.CountUnseenAssignedToUser(ctx, f.ownerID, []int32{}); err != nil || n != 0 {
+		t.Errorf("unseen with no visible project = %d (%v), want 0", n, err)
 	}
 
 	// viewing the test case in one plan leaves it unseen in the other

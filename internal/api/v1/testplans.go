@@ -31,13 +31,19 @@ import (
 //	@Failure		400	{object}	problemdetail.ProblemDetail
 //	@Failure		500	{object}	problemdetail.ProblemDetail
 //	@Router			/v1/test-plans [get]
-func ListTestPlans(testPlanService services.TestPlanService, logger logging.Logger) fiber.Handler {
+func ListTestPlans(testPlanService services.TestPlanService, accessService services.AccessService, logger logging.Logger) fiber.Handler {
 	return func(c *fiber.Ctx) error {
 		testPlans, err := testPlanService.FindAll(c.Context())
 		if err != nil {
 			logger.Error(loggedmodule.ApiTestPlans, "failed to fetch test plans", "error", err)
 			return problemdetail.ServerErrorProblem(c, "failed to fetch test plans")
 		}
+		filter, err := visibleProjects(c, accessService)
+		if err != nil {
+			logger.Error(loggedmodule.ApiTestPlans, "failed to load visible projects", "error", err)
+			return problemdetail.ServerErrorProblem(c, "failed to fetch test plans")
+		}
+		testPlans = onlyVisible(testPlans, filter, func(p schema.TestPlanResponseItem) int64 { return int64(p.ProjectID) })
 		return c.JSON(schema.TestPlanListResponse{
 			TestPlans: testPlans,
 		})
@@ -646,6 +652,16 @@ func CreateTestPlanComment(testPlanService services.TestPlanService, logger logg
 			return problemdetail.BadRequest(c, "failed to parse request")
 		}
 
+		// The route is what was authorized, so it is the only source of the plan ID
+		testPlanID, err := c.ParamsInt("testPlanID", 0)
+		if err != nil || testPlanID <= 0 {
+			return problemdetail.BadRequest(c, "invalid test plan ID")
+		}
+		if req.TestPlanID != 0 && req.TestPlanID != int64(testPlanID) {
+			return problemdetail.BadRequest(c, "test_plan_id in request body and param do not match")
+		}
+		req.TestPlanID = int64(testPlanID)
+
 		// Comments are always posted as the signed-in user
 		req.UserID = authutil.GetAuthUserID(c)
 
@@ -653,18 +669,8 @@ func CreateTestPlanComment(testPlanService services.TestPlanService, logger logg
 			return problemdetail.BadRequest(c, "a comment needs either content or attachments")
 		}
 
-		// Extract testPlanID from route parameters if not populated in body
-		if req.TestPlanID == 0 {
-			testPlanID, err := c.ParamsInt("testPlanID")
-			if err != nil {
-				return problemdetail.BadRequest(c, "invalid test plan ID")
-			}
-			req.TestPlanID = int64(testPlanID)
-		}
-
 		// Verify that the test plan exists before proceeding
-		_, err := testPlanService.GetOneTestPlan(c.Context(), req.TestPlanID)
-		if err != nil {
+		if _, err := testPlanService.GetOneTestPlan(c.Context(), req.TestPlanID); err != nil {
 			if errors.Is(err, services.ErrNotFound) {
 				return problemdetail.NotFound(c, "test plan not found")
 			}
@@ -674,6 +680,9 @@ func CreateTestPlanComment(testPlanService services.TestPlanService, logger logg
 
 		comment, err := testPlanService.CreateComment(c.Context(), req)
 		if err != nil {
+			if errors.Is(err, services.ErrParentCommentNotOnPlan) {
+				return problemdetail.BadRequest(c, err.Error())
+			}
 			logger.Error(loggedmodule.ApiTestPlans, "failed to create comment", "error", err)
 			return problemdetail.ServerErrorProblem(c, "failed to create comment")
 		}
@@ -832,13 +841,27 @@ func nonNilReactions(reactions []schema.CommentReaction) []schema.CommentReactio
 // @Param   commentID  path string true "Comment ID"
 // @Success 200 {object} interface{}
 // @Failure 400 {object} problemdetail.ProblemDetail
+// @Failure 403 {object} problemdetail.ProblemDetail
+// @Failure 404 {object} problemdetail.ProblemDetail
 // @Failure 500 {object} problemdetail.ProblemDetail
 // @Router  /v1/test-plans/{testPlanID}/comments/{commentID} [delete]
 func DeleteTestPlanComment(testPlanService services.TestPlanService, storage config.StorageConfiguration, logger logging.Logger) fiber.Handler {
 	return func(c *fiber.Ctx) error {
-		commentID := c.Params("commentID")
-		attachmentPaths, err := testPlanService.DeleteComment(c.Context(), commentID)
+		testPlanID, err := c.ParamsInt("testPlanID")
 		if err != nil {
+			return problemdetail.BadRequest(c, "invalid testPlanID")
+		}
+		// comment.moderate removes anyone's comment; everyone else only their own
+		access, _ := projectAccessFrom(c)
+		canModerate := access != nil && access.Has(services.PermCommentModerate)
+		attachmentPaths, err := testPlanService.DeleteComment(c.Context(), int64(testPlanID), c.Params("commentID"), authutil.GetAuthUserID(c), canModerate)
+		if err != nil {
+			switch {
+			case errors.Is(err, services.ErrNotFound):
+				return problemdetail.NotFound(c, "comment not found")
+			case errors.Is(err, services.ErrForbidden):
+				return problemdetail.Forbidden(c, "you can only delete your own comments")
+			}
 			logger.Error(loggedmodule.ApiTestPlans, "failed to delete comment", "error", err)
 			return problemdetail.ServerErrorProblem(c, "failed to delete comment")
 		}
@@ -857,13 +880,20 @@ func DeleteTestPlanComment(testPlanService services.TestPlanService, storage con
 // @Param   commentID  path string true "Comment ID"
 // @Success 200 {object} interface{}
 // @Failure 400 {object} problemdetail.ProblemDetail
+// @Failure 404 {object} problemdetail.ProblemDetail
 // @Failure 500 {object} problemdetail.ProblemDetail
 // @Router  /v1/test-plans/{testPlanID}/comments/{commentID}/convert [post]
 func ConvertCommentToTestCase(testPlanService services.TestPlanService, logger logging.Logger) fiber.Handler {
 	return func(c *fiber.Ctx) error {
-		commentID := c.Params("commentID")
-		newID, err := testPlanService.ConvertCommentToTestCase(c.Context(), commentID)
+		testPlanID, err := c.ParamsInt("testPlanID")
 		if err != nil {
+			return problemdetail.BadRequest(c, "invalid testPlanID")
+		}
+		newID, err := testPlanService.ConvertCommentToTestCase(c.Context(), int64(testPlanID), c.Params("commentID"))
+		if err != nil {
+			if errors.Is(err, services.ErrNotFound) {
+				return problemdetail.NotFound(c, "comment not found")
+			}
 			logger.Error(loggedmodule.ApiTestPlans, "failed to convert comment", "error", err)
 			return problemdetail.ServerErrorProblem(c, "failed to convert comment")
 		}

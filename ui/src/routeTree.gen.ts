@@ -55,6 +55,7 @@ import { Route as projectProjectsProjectIdOverviewIndexRouteImport } from './rou
 import { Route as projectProjectsProjectIdInsightsIndexRouteImport } from './routes/(project)/projects/$projectId/insights/index'
 import { Route as projectProjectsProjectIdEnvironmentsIndexRouteImport } from './routes/(project)/projects/$projectId/environments/index'
 import { Route as projectProjectsProjectIdDocumentsIndexRouteImport } from './routes/(project)/projects/$projectId/documents/index'
+import { Route as projectProjectsProjectIdAccessIndexRouteImport } from './routes/(project)/projects/$projectId/access/index'
 import { Route as projectProjectsProjectIdFeaturesIndexRouteImport } from './routes/(project)/projects/$projectId/Features/index'
 import { Route as projectProjectsProjectIdTestersNewRouteImport } from './routes/(project)/projects/$projectId/testers/new'
 import { Route as projectProjectsProjectIdTestPlansTestPlanIDRouteImport } from './routes/(project)/projects/$projectId/test-plans/$testPlanID'
@@ -331,6 +332,12 @@ const projectProjectsProjectIdDocumentsIndexRoute =
     path: '/documents/',
     getParentRoute: () => projectProjectsProjectIdRouteRoute,
   } as any)
+const projectProjectsProjectIdAccessIndexRoute =
+  projectProjectsProjectIdAccessIndexRouteImport.update({
+    id: '/access/',
+    path: '/access/',
+    getParentRoute: () => projectProjectsProjectIdRouteRoute,
+  } as any)
 const projectProjectsProjectIdFeaturesIndexRoute =
   projectProjectsProjectIdFeaturesIndexRouteImport.update({
     id: '/Features/',
@@ -485,6 +492,7 @@ export interface FileRoutesByFullPath {
   '/projects/$projectId/test-plans/$testPlanID': typeof projectProjectsProjectIdTestPlansTestPlanIDRouteWithChildren
   '/projects/$projectId/testers/new': typeof projectProjectsProjectIdTestersNewRoute
   '/projects/$projectId/Features/': typeof projectProjectsProjectIdFeaturesIndexRoute
+  '/projects/$projectId/access/': typeof projectProjectsProjectIdAccessIndexRoute
   '/projects/$projectId/documents/': typeof projectProjectsProjectIdDocumentsIndexRoute
   '/projects/$projectId/environments/': typeof projectProjectsProjectIdEnvironmentsIndexRoute
   '/projects/$projectId/insights/': typeof projectProjectsProjectIdInsightsIndexRoute
@@ -549,6 +557,7 @@ export interface FileRoutesByTo {
   '/projects/$projectId/test-plans/$testPlanID': typeof projectProjectsProjectIdTestPlansTestPlanIDRouteWithChildren
   '/projects/$projectId/testers/new': typeof projectProjectsProjectIdTestersNewRoute
   '/projects/$projectId/Features': typeof projectProjectsProjectIdFeaturesIndexRoute
+  '/projects/$projectId/access': typeof projectProjectsProjectIdAccessIndexRoute
   '/projects/$projectId/documents': typeof projectProjectsProjectIdDocumentsIndexRoute
   '/projects/$projectId/environments': typeof projectProjectsProjectIdEnvironmentsIndexRoute
   '/projects/$projectId/insights': typeof projectProjectsProjectIdInsightsIndexRoute
@@ -617,6 +626,7 @@ export interface FileRoutesById {
   '/(project)/projects/$projectId/test-plans/$testPlanID': typeof projectProjectsProjectIdTestPlansTestPlanIDRouteWithChildren
   '/(project)/projects/$projectId/testers/new': typeof projectProjectsProjectIdTestersNewRoute
   '/(project)/projects/$projectId/Features/': typeof projectProjectsProjectIdFeaturesIndexRoute
+  '/(project)/projects/$projectId/access/': typeof projectProjectsProjectIdAccessIndexRoute
   '/(project)/projects/$projectId/documents/': typeof projectProjectsProjectIdDocumentsIndexRoute
   '/(project)/projects/$projectId/environments/': typeof projectProjectsProjectIdEnvironmentsIndexRoute
   '/(project)/projects/$projectId/insights/': typeof projectProjectsProjectIdInsightsIndexRoute
@@ -685,6 +695,7 @@ export interface FileRouteTypes {
     | '/projects/$projectId/test-plans/$testPlanID'
     | '/projects/$projectId/testers/new'
     | '/projects/$projectId/Features/'
+    | '/projects/$projectId/access/'
     | '/projects/$projectId/documents/'
     | '/projects/$projectId/environments/'
     | '/projects/$projectId/insights/'
@@ -749,6 +760,7 @@ export interface FileRouteTypes {
     | '/projects/$projectId/test-plans/$testPlanID'
     | '/projects/$projectId/testers/new'
     | '/projects/$projectId/Features'
+    | '/projects/$projectId/access'
     | '/projects/$projectId/documents'
     | '/projects/$projectId/environments'
     | '/projects/$projectId/insights'
@@ -816,6 +828,7 @@ export interface FileRouteTypes {
     | '/(project)/projects/$projectId/test-plans/$testPlanID'
     | '/(project)/projects/$projectId/testers/new'
     | '/(project)/projects/$projectId/Features/'
+    | '/(project)/projects/$projectId/access/'
     | '/(project)/projects/$projectId/documents/'
     | '/(project)/projects/$projectId/environments/'
     | '/(project)/projects/$projectId/insights/'
@@ -1179,6 +1192,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof projectProjectsProjectIdDocumentsIndexRouteImport
       parentRoute: typeof projectProjectsProjectIdRouteRoute
     }
+    '/(project)/projects/$projectId/access/': {
+      id: '/(project)/projects/$projectId/access/'
+      path: '/access'
+      fullPath: '/projects/$projectId/access/'
+      preLoaderRoute: typeof projectProjectsProjectIdAccessIndexRouteImport
+      parentRoute: typeof projectProjectsProjectIdRouteRoute
+    }
     '/(project)/projects/$projectId/Features/': {
       id: '/(project)/projects/$projectId/Features/'
       path: '/Features'
@@ -1442,6 +1462,7 @@ interface projectProjectsProjectIdRouteRouteChildren {
   projectProjectsProjectIdTestPlansTestPlanIDRoute: typeof projectProjectsProjectIdTestPlansTestPlanIDRouteWithChildren
   projectProjectsProjectIdTestersNewRoute: typeof projectProjectsProjectIdTestersNewRoute
   projectProjectsProjectIdFeaturesIndexRoute: typeof projectProjectsProjectIdFeaturesIndexRoute
+  projectProjectsProjectIdAccessIndexRoute: typeof projectProjectsProjectIdAccessIndexRoute
   projectProjectsProjectIdDocumentsIndexRoute: typeof projectProjectsProjectIdDocumentsIndexRoute
   projectProjectsProjectIdEnvironmentsIndexRoute: typeof projectProjectsProjectIdEnvironmentsIndexRoute
   projectProjectsProjectIdInsightsIndexRoute: typeof projectProjectsProjectIdInsightsIndexRoute
@@ -1478,6 +1499,8 @@ const projectProjectsProjectIdRouteRouteChildren: projectProjectsProjectIdRouteR
       projectProjectsProjectIdTestersNewRoute,
     projectProjectsProjectIdFeaturesIndexRoute:
       projectProjectsProjectIdFeaturesIndexRoute,
+    projectProjectsProjectIdAccessIndexRoute:
+      projectProjectsProjectIdAccessIndexRoute,
     projectProjectsProjectIdDocumentsIndexRoute:
       projectProjectsProjectIdDocumentsIndexRoute,
     projectProjectsProjectIdEnvironmentsIndexRoute:

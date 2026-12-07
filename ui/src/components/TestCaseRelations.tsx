@@ -17,6 +17,7 @@ import {
 import { Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import { useProjectAccess } from "@/hooks/useProjectAccess";
 import { FiTrash2 } from "react-icons/fi";
 import { AppDialog } from "@/components/ui/app-dialog";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -87,6 +88,9 @@ export function TestCaseRelations({ projectId, testCaseId }: TestCaseRelationsPr
   const queryClient = useQueryClient();
   const { data, isLoading, error } = useTestCaseRelationsQuery(testCaseId);
   const deleteMutation = useDeleteTestCaseRelationMutation();
+  // Adding and removing relations take the editor role
+  const { can } = useProjectAccess(projectId);
+  const canUpdate = can("test_case.update");
 
   // A relation shows on both test cases, so refresh every relations list
   const invalidateRelations = () =>
@@ -129,11 +133,13 @@ export function TestCaseRelations({ projectId, testCaseId }: TestCaseRelationsPr
         <Heading size="sm" color="fg.heading">
           {t("test_cases.relations.title")}
         </Heading>
-        <AddRelationDialog
-          projectId={projectId}
-          testCaseId={testCaseId}
-          onCreated={invalidateRelations}
-        />
+        {canUpdate && (
+          <AddRelationDialog
+            projectId={projectId}
+            testCaseId={testCaseId}
+            onCreated={invalidateRelations}
+          />
+        )}
       </Flex>
 
       {isLoading ? (
@@ -177,6 +183,7 @@ export function TestCaseRelations({ projectId, testCaseId }: TestCaseRelationsPr
                         <strong>{other?.code}</strong> {other?.title}
                       </Text>
                     </Link>
+                    {canUpdate && (
                     <ConfirmDialog
                       title={t("test_cases.relations.remove.title")}
                       description={t("test_cases.relations.remove.description", {
@@ -198,6 +205,7 @@ export function TestCaseRelations({ projectId, testCaseId }: TestCaseRelationsPr
                         </IconButton>
                       }
                     />
+                    )}
                   </Flex>
                 );
               })}
