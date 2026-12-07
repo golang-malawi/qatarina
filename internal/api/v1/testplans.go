@@ -409,11 +409,12 @@ func GetTestPlanTestCases(testCaseService services.TestCaseService, logger loggi
 //
 //	@ID				CloseTestPlan
 //	@Summary		Close a Test Plan
-//	@Description	Closes and locks a Test Plan and generates its report. The plan stays closed if the report fails, then report is empty and the report can be generated from the project reports
+//	@Description	Closes and locks a Test Plan and generates its report. The plan stays closed if the report fails, then report is empty and the report can be generated from the project reports. Open test runs stop the plan from closing unless close_open_test_runs is set, then they are closed along with the plan, including failed ones and ones still waiting for a result
 //	@Tags			test-plans
 //	@Accept			json
 //	@Produce		json
-//	@Param			testPlanID	path		int	true	"Test Plan ID"
+//	@Param			testPlanID	path		int							true	"Test Plan ID"
+//	@Param			request		body		schema.CloseTestPlanRequest	false	"Close options"
 //	@Success		200			{object}	schema.CloseTestPlanResponse
 //	@Failure		400			{object}	problemdetail.ProblemDetail
 //	@Failure		404			{object}	problemdetail.ProblemDetail
@@ -426,7 +427,15 @@ func CloseTestPlan(testPlanSevice services.TestPlanService, logger logging.Logge
 			return problemdetail.BadRequest(c, "invalid testPlanID in request")
 		}
 
-		report, err := testPlanSevice.CloseTestPlan(c.Context(), int32(testPlanID))
+		// The body is optional, without one open test runs stop the plan from closing
+		var request schema.CloseTestPlanRequest
+		if len(c.Body()) > 0 {
+			if err := c.BodyParser(&request); err != nil {
+				return problemdetail.BadRequest(c, "invalid request body")
+			}
+		}
+
+		report, err := testPlanSevice.CloseTestPlan(c.Context(), int32(testPlanID), request.CloseOpenTestRuns)
 		switch {
 		case err == nil:
 			response := schema.NewReportResponse(*report)

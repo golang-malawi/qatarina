@@ -701,6 +701,26 @@ updated_at = $2
 WHERE id = $1
   AND is_complete IS NOT TRUE;
 
+-- name: CloseTestPlanAndTestRuns :execrows
+-- Same as CloseTestPlan, and in the same statement closes the plan's test runs that
+-- are still open, including ones still waiting for a result. Either both happen or
+-- neither does. Plans that are already closed, and their test runs, are left alone.
+WITH closed_test_runs AS (
+  UPDATE test_runs
+  SET is_closed = TRUE,
+  updated_at = $2
+  WHERE test_runs.test_plan_id = $1
+    AND test_runs.is_closed IS NOT TRUE
+    AND EXISTS (SELECT 1 FROM test_plans open_plan WHERE open_plan.id = $1 AND open_plan.is_complete IS NOT TRUE)
+)
+UPDATE test_plans
+SET is_complete = TRUE,
+is_locked = TRUE,
+closed_at = $2,
+updated_at = $2
+WHERE test_plans.id = $1
+  AND test_plans.is_complete IS NOT TRUE;
+
 -- name: ReopenTestPlan :execrows
 UPDATE test_plans
 SET is_complete = FALSE,

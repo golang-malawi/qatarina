@@ -132,12 +132,15 @@ export async function assignTestersToTestPlan(
   return response.data;
 }
 
-export async function closeTestPlan(testPlanID: number) {
+// With closeOpenTestRuns the plan's open test runs are closed along with it, including
+// failed ones and ones still waiting for a result. Without it open runs stop the plan closing.
+export async function closeTestPlan(testPlanID: number, closeOpenTestRuns = false) {
   const response = await apiClient.request(
     "post",
     "/v1/test-plans/{testPlanID}/close",
     {
       params: { path: { testPlanID } },
+      body: { close_open_test_runs: closeOpenTestRuns },
     }
   );
 

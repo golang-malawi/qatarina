@@ -72,7 +72,7 @@ func TestInbox_OneRowPerTestPlanAndClosedPlansAreHistory(t *testing.T) {
 		t.Errorf("unseen after viewing one plan = %d, want 1", n)
 	}
 
-	if _, err := f.plans.CloseTestPlan(ctx, int32(older.ID)); err != nil {
+	if _, err := f.plans.CloseTestPlan(ctx, int32(older.ID), false); err != nil {
 		t.Fatalf("close plan: %v", err)
 	}
 
