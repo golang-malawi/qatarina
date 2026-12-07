@@ -32,7 +32,11 @@ func Handler(s *graphql.Schema) fiber.Handler {
 			})
 		}
 
-		resp := s.Exec(c.UserContext(), req.Query, req.OperationName, req.Variables)
+		ctx := c.UserContext()
+		if userID, ok := viewerFromFiber(c); ok {
+			ctx = withViewer(ctx, userID)
+		}
+		resp := s.Exec(ctx, req.Query, req.OperationName, req.Variables)
 		return c.JSON(resp)
 	}
 }

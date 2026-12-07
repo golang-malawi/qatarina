@@ -180,10 +180,14 @@ type ChangeEnvironmentRequest struct {
 	EnvironmentID int64 `json:"environment_id" validate:"required"`
 }
 
+// CreateComment is the request body for adding a comment to a test plan.
+// TestPlanID and UserID are set by the handler, not required in the body:
+// the plan always comes from the :testPlanID route parameter (a different
+// test_plan_id in the body is rejected) and the user is the signed-in user.
 type CreateComment struct {
-	TestPlanID      int64   `json:"test_plan_id" validate:"required"`
+	TestPlanID      int64   `json:"test_plan_id" validate:"-"`
 	ParentCommentID *string `json:"parent_comment_id,omitempty"`
-	UserID          int64   `json:"user_id" validate:"required"`
+	UserID          int64   `json:"user_id" validate:"-"`
 	// Content may be empty when the comment only carries attachments
 	Content       string   `json:"content"`
 	AttachmentIDs []string `json:"attachment_ids,omitempty" validate:"max=10,dive,uuid"`

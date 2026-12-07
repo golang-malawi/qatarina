@@ -15,8 +15,11 @@ export function isAwaitingReview(run: RunState) {
 // openTestRunsError in internal/services/testplan.go: the ones still waiting for
 // a result, and the ones with a result that were not closed
 export function countOpenTestRuns(runs: RunState[]) {
+  const awaitingReview = runs.filter(isAwaitingReview);
   return {
     waitingForResult: runs.filter(isWaitingForResult).length,
-    awaitingReview: runs.filter(isAwaitingReview).length,
+    awaitingReview: awaitingReview.length,
+    // Of the ones awaiting review, the failed ones, named when closing them all at once
+    failed: awaitingReview.filter((run) => run.result_state === "failed").length,
   };
 }

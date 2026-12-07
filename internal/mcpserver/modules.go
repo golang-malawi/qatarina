@@ -3,6 +3,7 @@ package mcpserver
 import (
 	"context"
 
+	"github.com/golang-malawi/qatarina/internal/services"
 	"github.com/mark3labs/mcp-go/mcp"
 )
 
@@ -37,7 +38,7 @@ func (s *Server) listModules(ctx context.Context, req mcp.CallToolRequest) (*mcp
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
-	if _, errResult := s.loadProject(ctx, projectID); errResult != nil {
+	if errResult := s.authorizeProject(ctx, projectID, services.PermProjectView); errResult != nil {
 		return errResult, nil
 	}
 

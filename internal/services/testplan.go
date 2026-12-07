@@ -29,8 +29,11 @@ type TestPlanService interface {
 	AddTestCaseToPlan(context.Context, *schema.AssignTestsToPlanRequest) (*dbsqlc.GetTestPlanRow, error)
 	DeleteByID(context.Context, int64) error
 	// CloseTestPlan closes and locks a test plan and generates its report. The plan stays
-	// closed if the report fails, in which case the error wraps ErrTestPlanReportFailed
-	CloseTestPlan(context.Context, int32) (*dbsqlc.Report, error)
+	// closed if the report fails, in which case the error wraps ErrTestPlanReportFailed.
+	// Open test runs stop the plan from closing with ErrTestPlanHasPendingRuns, unless
+	// closeOpenTestRuns is set, then they are closed along with the plan, including
+	// failed ones and ones still waiting for a result.
+	CloseTestPlan(ctx context.Context, testPlanID int32, closeOpenTestRuns bool) (*dbsqlc.Report, error)
 	// ReopenTestPlan unlocks a closed test plan, only for its creator, the project owner or super admins
 	ReopenTestPlan(ctx context.Context, testPlanID int64, userID int64) error
 	ChangeEnvironment(ctx context.Context, projectID, envID int64) error
@@ -42,7 +45,8 @@ type TestPlanService interface {
 	// the test plan and ErrForbidden when someone else wrote it.
 	UpdateComment(ctx context.Context, req *schema.UpdateComment) (*schema.CommentResponseItem, []string, error)
 	// DeleteComment deletes a comment and its replies, returning the storage paths of their attachments
-	DeleteComment(ctx context.Context, commentID string) ([]string, error)
+	// DeleteComment deletes a comment on the test plan; only its author may, unless canModerate
+	DeleteComment(ctx context.Context, testPlanID int64, commentID string, userID int64, canModerate bool) ([]string, error)
 	CreateCommentAttachment(ctx context.Context, params dbsqlc.CreateCommentAttachmentParams) (*schema.CommentAttachment, error)
 	// SetCommentReaction sets a user's emoji reaction on a comment, replacing their earlier one,
 	// and returns the comment's reactions. It returns ErrNotFound when the comment is not on
@@ -51,7 +55,7 @@ type TestPlanService interface {
 	// RemoveCommentReaction removes a user's reaction from a comment and returns the comment's reactions
 	RemoveCommentReaction(ctx context.Context, testPlanID int64, commentID string, userID int64) ([]schema.CommentReaction, error)
 	GetCommentAttachment(ctx context.Context, attachmentID string) (*dbsqlc.TestPlanCommentAttachment, error)
-	ConvertCommentToTestCase(ctx context.Context, commentID string) (string, error)
+	ConvertCommentToTestCase(ctx context.Context, testPlanID int64, commentID string) (string, error)
 
 	BatchAssignTestCasesToPlan(context.Context, *schema.BatchAssignTestCasesToPlanRequest) (*dbsqlc.GetTestPlanRow, error)
 	// UpdateTestCaseUrgency sets the urgency of a test case within a test plan
@@ -580,11 +584,11 @@ func openTestRunsError(testRuns []dbsqlc.ListTestRunsByPlanRow) error {
 	if len(notClosed) > 0 {
 		reasons = append(reasons, fmt.Sprintf("%d with a result that were not closed (%s)", len(notClosed), listed(notClosed)))
 	}
-	return fmt.Errorf("%w: %s. Record their results and close those test runs, then close the test plan",
+	return fmt.Errorf("%w: %s. Record their results and close those test runs, or choose to close all open test runs along with the test plan",
 		ErrTestPlanHasPendingRuns, strings.Join(reasons, " and "))
 }
 
-func (t *testPlanService) CloseTestPlan(ctx context.Context, testPlanID int32) (*dbsqlc.Report, error) {
+func (t *testPlanService) CloseTestPlan(ctx context.Context, testPlanID int32, closeOpenTestRuns bool) (*dbsqlc.Report, error) {
 	plan, err := t.queries.GetTestPlan(ctx, int64(testPlanID))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
@@ -597,20 +601,29 @@ func (t *testPlanService) CloseTestPlan(ctx context.Context, testPlanID int32) (
 		return nil, ErrTestPlanAlreadyClosed
 	}
 
-	testRuns, err := t.queries.ListTestRunsByPlan(ctx, sql.NullInt32{Int32: testPlanID, Valid: true})
-	if err != nil {
-		t.logger.Error("error listing test runs", "error", err)
-		return nil, err
-	}
-	if err := openTestRunsError(testRuns); err != nil {
-		return nil, err
-	}
-
 	closedAt := time.Now()
-	rowsAffected, err := t.queries.CloseTestPlan(ctx, dbsqlc.CloseTestPlanParams{
-		ID:       int64(testPlanID),
-		ClosedAt: common.NullTime(closedAt),
-	})
+	var rowsAffected int64
+	if closeOpenTestRuns {
+		// Closes the open test runs in the same statement as the plan, so a run
+		// recorded meanwhile is closed too instead of being left open on a closed plan
+		rowsAffected, err = t.queries.CloseTestPlanAndTestRuns(ctx, dbsqlc.CloseTestPlanAndTestRunsParams{
+			ID:       int64(testPlanID),
+			ClosedAt: common.NullTime(closedAt),
+		})
+	} else {
+		testRuns, listErr := t.queries.ListTestRunsByPlan(ctx, sql.NullInt32{Int32: testPlanID, Valid: true})
+		if listErr != nil {
+			t.logger.Error("error listing test runs", "error", listErr)
+			return nil, listErr
+		}
+		if openErr := openTestRunsError(testRuns); openErr != nil {
+			return nil, openErr
+		}
+		rowsAffected, err = t.queries.CloseTestPlan(ctx, dbsqlc.CloseTestPlanParams{
+			ID:       int64(testPlanID),
+			ClosedAt: common.NullTime(closedAt),
+		})
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -766,11 +779,15 @@ func (t *testPlanService) CreateComment(ctx context.Context, req *schema.CreateC
 
 	var parentUUID uuid.NullUUID
 	if req.ParentCommentID != nil && *req.ParentCommentID != "" {
-		parsedUUID, err := uuid.Parse(*req.ParentCommentID)
+		// A reply must stay on the same test plan as the comment it answers
+		parentID, err := t.commentOnPlan(ctx, req.TestPlanID, *req.ParentCommentID)
 		if err != nil {
-			return nil, fmt.Errorf("invalid parent comment ID: %w", err)
+			if errors.Is(err, ErrNotFound) {
+				return nil, ErrParentCommentNotOnPlan
+			}
+			return nil, err
 		}
-		parentUUID = uuid.NullUUID{UUID: parsedUUID, Valid: true}
+		parentUUID = uuid.NullUUID{UUID: parentID, Valid: true}
 	}
 
 	row, err := t.queries.CreateComment(ctx, dbsqlc.CreateCommentParams{
@@ -1010,10 +1027,25 @@ func (t *testPlanService) RemoveCommentReaction(ctx context.Context, testPlanID 
 	return reactions[id.String()], nil
 }
 
-func (t *testPlanService) DeleteComment(ctx context.Context, commentID string) ([]string, error) {
+func (t *testPlanService) DeleteComment(ctx context.Context, testPlanID int64, commentID string, userID int64, canModerate bool) ([]string, error) {
 	id, err := uuid.Parse(commentID)
 	if err != nil {
+		return nil, ErrNotFound
+	}
+	comment, err := t.queries.GetComment(ctx, id)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrNotFound
+		}
 		return nil, err
+	}
+	// The comment must be on the plan the caller was authorized for
+	if comment.TestPlanID != testPlanID {
+		return nil, ErrNotFound
+	}
+	// Authors delete their own comments; project admins may remove any
+	if comment.UserID != userID && !canModerate {
+		return nil, ErrForbidden
 	}
 	// Collect file paths first, the attachment rows are removed by the cascading delete
 	paths, err := t.queries.ListCommentThreadAttachmentPaths(ctx, id)
@@ -1050,8 +1082,10 @@ func (t *testPlanService) GetCommentAttachment(ctx context.Context, attachmentID
 	return &row, nil
 }
 
-func (t *testPlanService) ConvertCommentToTestCase(ctx context.Context, commentID string) (string, error) {
-	cid, err := uuid.Parse(commentID)
+func (t *testPlanService) ConvertCommentToTestCase(ctx context.Context, testPlanID int64, commentID string) (string, error) {
+	// The comment must be on the plan the caller was authorized for, so a
+	// comment from another project can't be copied into a test case
+	cid, err := t.commentOnPlan(ctx, testPlanID, commentID)
 	if err != nil {
 		return "", ErrNotFound
 	}
@@ -1089,6 +1123,7 @@ func (t *testPlanService) ConvertCommentToTestCase(ctx context.Context, commentI
 
 var (
 	ErrTestPlanClosed           = errors.New("test plan is complete or locked and cannot be changed")
+	ErrParentCommentNotOnPlan   = errors.New("the comment being replied to is not on this test plan")
 	ErrTestPlanInvalidKind      = errors.New("test plan kind is not valid")
 	ErrTestPlanEmptyDescription = errors.New("test plan description must not be empty")
 	ErrTestPlanEnvironment      = errors.New("environment does not belong to the test plan's project")

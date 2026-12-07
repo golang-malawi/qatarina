@@ -57,6 +57,14 @@ type ReportDownloadResponse struct {
 	FilePath string `json:"file_path"`
 }
 
+// CloseTestPlanRequest is the optional body for closing a test plan
+type CloseTestPlanRequest struct {
+	// CloseOpenTestRuns closes the plan's open test runs along with it, including failed
+	// ones and ones still waiting for a result. Without it, open test runs stop the plan
+	// from closing.
+	CloseOpenTestRuns bool `json:"close_open_test_runs"`
+}
+
 // CloseTestPlanResponse is returned when a test plan is closed. Report is empty when the
 // plan was closed but its report could not be generated
 type CloseTestPlanResponse struct {

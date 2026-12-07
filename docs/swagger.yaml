@@ -30,6 +30,76 @@ components:
         type:
           type: string
       type: object
+    schema.AccessAuditEntry:
+      properties:
+        action:
+          type: string
+        actor_name:
+          type: string
+        actor_user_id:
+          type: integer
+        created_at:
+          type: string
+        id:
+          type: integer
+        new_value:
+          type: string
+        old_value:
+          type: string
+        org_id:
+          type: integer
+        project_id:
+          type: integer
+        reason:
+          type: string
+        target_name:
+          type: string
+        target_user_id:
+          type: integer
+      required:
+      - action
+      - created_at
+      - id
+      type: object
+    schema.AccessAuditListResponse:
+      properties:
+        entries:
+          items:
+            $ref: '#/components/schemas/schema.AccessAuditEntry'
+          type: array
+          uniqueItems: false
+        pagination:
+          $ref: '#/components/schemas/schema.Pagination'
+      required:
+      - entries
+      - pagination
+      type: object
+    schema.AccountDeletionCheck:
+      properties:
+        orgs:
+          items:
+            $ref: '#/components/schemas/schema.OrgForDeletion'
+          type: array
+          uniqueItems: false
+        personal_projects:
+          items:
+            $ref: '#/components/schemas/schema.PersonalProjectForDeletion'
+          type: array
+          uniqueItems: false
+      required:
+      - orgs
+      - personal_projects
+      type: object
+    schema.AddMemberRequest:
+      properties:
+        role_id:
+          type: integer
+        user_id:
+          type: integer
+      required:
+      - role_id
+      - user_id
+      type: object
     schema.AddProjectTestCaseTemplateRequest:
       properties:
         project_id:
@@ -225,6 +295,25 @@ components:
       - old_password
       - user_id
       type: object
+    schema.ChangeRoleRequest:
+      properties:
+        reason:
+          maxLength: 500
+          type: string
+        role_id:
+          type: integer
+      required:
+      - role_id
+      type: object
+    schema.CloseTestPlanRequest:
+      properties:
+        close_open_test_runs:
+          description: |-
+            CloseOpenTestRuns closes the plan's open test runs along with it, including failed
+            ones and ones still waiting for a result. Without it, open test runs stop the plan
+            from closing.
+          type: boolean
+      type: object
     schema.CloseTestPlanResponse:
       properties:
         message:
@@ -394,9 +483,6 @@ components:
           type: integer
         user_id:
           type: integer
-      required:
-      - test_plan_id
-      - user_id
       type: object
     schema.CreateOrgRequest:
       properties:
@@ -624,6 +710,22 @@ components:
           type: integer
         tester_count:
           type: integer
+      type: object
+    schema.DeleteUserRequest:
+      properties:
+        orgs:
+          items:
+            $ref: '#/components/schemas/schema.OrgDeletionDecision'
+          type: array
+          uniqueItems: false
+        projects:
+          items:
+            $ref: '#/components/schemas/schema.ProjectDeletionDecision'
+          type: array
+          uniqueItems: false
+        reason:
+          maxLength: 500
+          type: string
       type: object
     schema.EnvironmentListResponse:
       properties:
@@ -868,8 +970,17 @@ components:
           uniqueItems: false
         github_url:
           type: string
+        is_public:
+          description: Whether anyone signed in can view the project. Defaults to
+            public.
+          type: boolean
         name:
           type: string
+        org_id:
+          description: |-
+            The organization the project belongs to. Defaults to the creator's
+            personal organization.
+          type: integer
         parent_project_id:
           type: integer
         project_owner_id:
@@ -924,12 +1035,82 @@ components:
           type: string
         id:
           type: integer
+        is_personal:
+          description: A user's own organization for their personal projects
+          type: boolean
+        member_count:
+          type: integer
         name:
+          type: string
+        project_count:
+          type: integer
+        role_id:
+          description: The signed-in user's role; empty when they aren't a member
+          type: integer
+        role_name:
           type: string
         updated_at:
           type: string
         website_url:
           type: string
+      type: object
+    schema.OrgAccessResponse:
+      properties:
+        is_member:
+          type: boolean
+        is_owner:
+          type: boolean
+        is_personal:
+          type: boolean
+        is_super_admin:
+          type: boolean
+        org_id:
+          type: integer
+        permissions:
+          items:
+            type: string
+          type: array
+          uniqueItems: false
+        role:
+          type: string
+      required:
+      - is_member
+      - is_owner
+      - is_personal
+      - is_super_admin
+      - org_id
+      - permissions
+      type: object
+    schema.OrgDeletionDecision:
+      properties:
+        new_owner_id:
+          description: |-
+            A member to become the owner. Only a super admin deleting someone
+            else's account sets this.
+          type: integer
+        org_id:
+          type: integer
+      required:
+      - org_id
+      type: object
+    schema.OrgForDeletion:
+      properties:
+        candidate_new_owners:
+          items:
+            $ref: '#/components/schemas/schema.OrgMember'
+          type: array
+          uniqueItems: false
+        name:
+          type: string
+        org_id:
+          type: integer
+        other_member_count:
+          type: integer
+      required:
+      - candidate_new_owners
+      - name
+      - org_id
+      - other_member_count
       type: object
     schema.OrgListResponse:
       properties:
@@ -941,6 +1122,95 @@ components:
         total:
           type: integer
       type: object
+    schema.OrgMember:
+      properties:
+        created_at:
+          type: string
+        display_name:
+          type: string
+        email:
+          type: string
+        id:
+          type: integer
+        is_owner:
+          type: boolean
+        org_id:
+          type: integer
+        role_id:
+          type: integer
+        role_name:
+          type: string
+        user_deleted:
+          type: boolean
+        user_id:
+          type: integer
+      required:
+      - id
+      - is_owner
+      - org_id
+      - role_id
+      - role_name
+      - user_id
+      type: object
+    schema.OrgMemberListResponse:
+      properties:
+        members:
+          items:
+            $ref: '#/components/schemas/schema.OrgMember'
+          type: array
+          uniqueItems: false
+      required:
+      - members
+      type: object
+    schema.OrgRole:
+      properties:
+        collaborator_count:
+          type: integer
+        description:
+          type: string
+        id:
+          type: integer
+        is_owner:
+          description: The owner role always has every permission and can't be edited
+          type: boolean
+        is_predefined:
+          description: One of owner, admin, editor and viewer; they can be edited
+            but not deleted
+          type: boolean
+        key:
+          type: string
+        member_count:
+          type: integer
+        name:
+          type: string
+        org_id:
+          type: integer
+        permissions:
+          items:
+            type: string
+          type: array
+          uniqueItems: false
+      required:
+      - collaborator_count
+      - id
+      - is_owner
+      - is_predefined
+      - key
+      - member_count
+      - name
+      - org_id
+      - permissions
+      type: object
+    schema.OrgRoleListResponse:
+      properties:
+        roles:
+          items:
+            $ref: '#/components/schemas/schema.OrgRole'
+          type: array
+          uniqueItems: false
+      required:
+      - roles
+      type: object
     schema.PageRequest:
       type: object
     schema.Pagination:
@@ -951,6 +1221,128 @@ components:
           type: integer
         total:
           type: integer
+      type: object
+    schema.PermissionInfo:
+      properties:
+        description:
+          type: string
+        key:
+          type: string
+      required:
+      - description
+      - key
+      type: object
+    schema.PermissionListResponse:
+      properties:
+        permissions:
+          items:
+            $ref: '#/components/schemas/schema.PermissionInfo'
+          type: array
+          uniqueItems: false
+      required:
+      - permissions
+      type: object
+    schema.PersonalProjectForDeletion:
+      properties:
+        collaborator_count:
+          type: integer
+        project_id:
+          type: integer
+        title:
+          type: string
+      required:
+      - collaborator_count
+      - project_id
+      - title
+      type: object
+    schema.ProjectAccessResponse:
+      properties:
+        can_view:
+          type: boolean
+        collaborator_role:
+          description: The user's role as a collaborator on the project; empty when
+            not one
+          type: string
+        is_personal_org:
+          type: boolean
+        is_public:
+          type: boolean
+        is_super_admin:
+          type: boolean
+        org_id:
+          type: integer
+        org_name:
+          type: string
+        org_role:
+          description: The user's role in the project's organization; empty when not
+            a member
+          type: string
+        permissions:
+          description: Everything the user may do on the project
+          items:
+            type: string
+          type: array
+          uniqueItems: false
+        project_id:
+          type: integer
+      required:
+      - can_view
+      - is_personal_org
+      - is_public
+      - is_super_admin
+      - org_id
+      - org_name
+      - permissions
+      - project_id
+      type: object
+    schema.ProjectCollaborator:
+      properties:
+        added_by_id:
+          type: integer
+        created_at:
+          type: string
+        display_name:
+          type: string
+        email:
+          type: string
+        id:
+          type: integer
+        project_id:
+          type: integer
+        role_id:
+          type: integer
+        role_name:
+          type: string
+        user_deleted:
+          type: boolean
+        user_id:
+          type: integer
+      required:
+      - id
+      - project_id
+      - role_id
+      - role_name
+      - user_id
+      type: object
+    schema.ProjectCollaboratorListResponse:
+      properties:
+        collaborators:
+          items:
+            $ref: '#/components/schemas/schema.ProjectCollaborator'
+          type: array
+          uniqueItems: false
+      required:
+      - collaborators
+      type: object
+    schema.ProjectDeletionDecision:
+      properties:
+        delete_project:
+          description: Delete the project instead of keeping it as an inactive project
+          type: boolean
+        project_id:
+          type: integer
+      required:
+      - project_id
       type: object
     schema.ProjectListResponse:
       properties:
@@ -982,6 +1374,9 @@ components:
           type: string
         monday_url:
           type: string
+        org_id:
+          description: The organization the project belongs to
+          type: integer
         owner_user_id:
           type: integer
         parent_project_id:
@@ -1062,6 +1457,12 @@ components:
         title:
           type: string
       type: object
+    schema.RemoveMemberRequest:
+      properties:
+        reason:
+          maxLength: 500
+          type: string
+      type: object
     schema.ReportListResponse:
       properties:
         pagination:
@@ -1105,6 +1506,23 @@ components:
       - confirm_password
       - new_password
       - user_id
+      type: object
+    schema.SaveOrgRoleRequest:
+      properties:
+        description:
+          maxLength: 500
+          type: string
+        name:
+          maxLength: 60
+          type: string
+        permissions:
+          items:
+            type: string
+          type: array
+          uniqueItems: false
+      required:
+      - name
+      - permissions
       type: object
     schema.SelectionDraftsRequest:
       properties:
@@ -1584,6 +2002,16 @@ components:
           type: array
           uniqueItems: false
       type: object
+    schema.TransferProjectRequest:
+      properties:
+        org_id:
+          type: integer
+        reason:
+          maxLength: 500
+          type: string
+      required:
+      - org_id
+      type: object
     schema.TransferTestCaseRequest:
       properties:
         feature_or_module:
@@ -1640,13 +2068,13 @@ components:
         github_url:
           type: string
         id:
+          description: 'Ignored: the organization in the path is the one updated'
           type: integer
         name:
           type: string
         website_url:
           type: string
       required:
-      - id
       - name
       type: object
     schema.UpdatePageRequest:
@@ -1691,12 +2119,15 @@ components:
         github_url:
           type: string
         id:
+          description: 'Ignored: the project in the path is the one updated'
           type: integer
         name:
           type: string
         parent_project_id:
           type: integer
         project_owner_id:
+          description: 'Deprecated: ignored. Ownership changes through the transfer-ownership
+            endpoint.'
           type: integer
         supported_runners:
           items:
@@ -1710,10 +2141,18 @@ components:
       required:
       - code
       - description
-      - id
       - name
-      - project_owner_id
       - version
+      type: object
+    schema.UpdateProjectVisibilityRequest:
+      properties:
+        is_public:
+          type: boolean
+        reason:
+          maxLength: 500
+          type: string
+      required:
+      - is_public
       type: object
     schema.UpdateTestCaseRequest:
       properties:
@@ -2819,13 +3258,9 @@ paths:
       - modules
   /v1/orgs:
     get:
-      description: List All organizations
+      description: The organizations the signed-in user belongs to, with their role,
+        personal one first. Super admins get every organization.
       operationId: ListOrgs
-      requestBody:
-        content:
-          application/json:
-            schema:
-              type: object
       responses:
         "200":
           content:
@@ -2833,23 +3268,18 @@ paths:
               schema:
                 $ref: '#/components/schemas/schema.OrgListResponse'
           description: OK
-        "400":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/problemdetail.ProblemDetail'
-          description: Bad Request
         "500":
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/problemdetail.ProblemDetail'
           description: Internal Server Error
-      summary: List All organizations
+      summary: List the signed-in user's organizations
       tags:
       - organizations
     post:
-      description: Create a new organization
+      description: Any signed-in user can create an organization. It starts with the
+        owner, admin, editor and viewer roles, and its creator becomes the owner.
       operationId: CreateOrg
       requestBody:
         content:
@@ -2882,7 +3312,8 @@ paths:
       - organizations
   /v1/orgs/{orgID}:
     delete:
-      description: Delete organization
+      description: Needs org.delete. The organization must have no projects, and personal
+        organizations can't be deleted.
       operationId: DeleteOrg
       parameters:
       - description: Organization ID
@@ -2890,38 +3321,31 @@ paths:
         name: orgID
         required: true
         schema:
-          type: string
-      requestBody:
-        content:
-          application/json:
-            schema:
-              type: object
+          type: integer
       responses:
         "200":
           content:
             application/json:
               schema:
-                additionalProperties:
-                  type: string
                 type: object
           description: OK
-        "400":
+        "403":
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/problemdetail.ProblemDetail'
-          description: Bad Request
-        "500":
+          description: Forbidden
+        "409":
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/problemdetail.ProblemDetail'
-          description: Internal Server Error
-      summary: Delete organization
+          description: Conflict
+      summary: Delete an organization
       tags:
       - organizations
     get:
-      description: Get organization by ID
+      description: Members and super admins only; anyone else gets not found.
       operationId: GetOrg
       parameters:
       - description: Organization ID
@@ -2929,12 +3353,7 @@ paths:
         name: orgID
         required: true
         schema:
-          type: string
-      requestBody:
-        content:
-          application/json:
-            schema:
-              type: object
+          type: integer
       responses:
         "200":
           content:
@@ -2942,23 +3361,17 @@ paths:
               schema:
                 $ref: '#/components/schemas/schema.Org'
           description: OK
-        "400":
+        "404":
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/problemdetail.ProblemDetail'
-          description: Bad Request
-        "500":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/problemdetail.ProblemDetail'
-          description: Internal Server Error
-      summary: Get organization by ID
+          description: Not Found
+      summary: Get an organization
       tags:
       - organizations
     put:
-      description: Update organization
+      description: Needs org.update.
       operationId: UpdateOrg
       parameters:
       - description: Organization ID
@@ -2966,7 +3379,7 @@ paths:
         name: orgID
         required: true
         schema:
-          type: string
+          type: integer
       requestBody:
         content:
           application/json:
@@ -2979,23 +3392,438 @@ paths:
           content:
             application/json:
               schema:
-                additionalProperties:
-                  type: string
-                type: object
+                $ref: '#/components/schemas/schema.Org'
           description: OK
-        "400":
+        "403":
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/problemdetail.ProblemDetail'
-          description: Bad Request
-        "500":
+          description: Forbidden
+      summary: Update an organization
+      tags:
+      - organizations
+  /v1/orgs/{orgID}/access:
+    get:
+      operationId: GetMyOrgAccess
+      parameters:
+      - description: Organization ID
+        in: path
+        name: orgID
+        required: true
+        schema:
+          type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/schema.OrgAccessResponse'
+          description: OK
+        "404":
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/problemdetail.ProblemDetail'
-          description: Internal Server Error
-      summary: Update organization
+          description: Not Found
+      summary: What the signed-in user may do in an organization
+      tags:
+      - organizations
+  /v1/orgs/{orgID}/access-audit:
+    get:
+      description: Changes to members and roles, newest first. Needs org.manage_members.
+      operationId: ListOrgAccessAudit
+      parameters:
+      - description: Organization ID
+        in: path
+        name: orgID
+        required: true
+        schema:
+          type: integer
+      - description: Page number, from 1
+        in: query
+        name: page
+        schema:
+          type: integer
+      - description: Entries per page, at most 100
+        in: query
+        name: pageSize
+        schema:
+          type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/schema.AccessAuditListResponse'
+          description: OK
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Forbidden
+      summary: List an organization's access history
+      tags:
+      - organizations
+  /v1/orgs/{orgID}/members:
+    get:
+      operationId: ListOrgMembers
+      parameters:
+      - description: Organization ID
+        in: path
+        name: orgID
+        required: true
+        schema:
+          type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/schema.OrgMemberListResponse'
+          description: OK
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Not Found
+      summary: List an organization's members
+      tags:
+      - organizations
+    post:
+      description: Needs org.manage_members. You can only give a role whose permissions
+        you have, and only owners can make owners.
+      operationId: AddOrgMember
+      parameters:
+      - description: Organization ID
+        in: path
+        name: orgID
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/schema.AddMemberRequest'
+        description: Member and role
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/schema.OrgMemberListResponse'
+          description: OK
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Forbidden
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Conflict
+      summary: Add a member to an organization
+      tags:
+      - organizations
+  /v1/orgs/{orgID}/members/{userID}:
+    delete:
+      description: Needs org.manage_members, except to remove yourself, which any
+        member may do to leave. The last owner can't leave or be removed.
+      operationId: RemoveOrgMember
+      parameters:
+      - description: Organization ID
+        in: path
+        name: orgID
+        required: true
+        schema:
+          type: integer
+      - description: User ID of the member
+        in: path
+        name: userID
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/schema.RemoveMemberRequest'
+        description: Optional reason
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/schema.OrgMemberListResponse'
+          description: OK
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Conflict
+      summary: Remove a member from an organization
+      tags:
+      - organizations
+    put:
+      description: Needs org.manage_members. Only owners can change an owner's role,
+        and the last owner can't be demoted.
+      operationId: UpdateOrgMemberRole
+      parameters:
+      - description: Organization ID
+        in: path
+        name: orgID
+        required: true
+        schema:
+          type: integer
+      - description: User ID of the member
+        in: path
+        name: userID
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/schema.ChangeRoleRequest'
+        description: New role
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/schema.OrgMemberListResponse'
+          description: OK
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Conflict
+      summary: Change a member's role
+      tags:
+      - organizations
+  /v1/orgs/{orgID}/projects:
+    get:
+      description: Only the projects the signed-in user can see.
+      operationId: ListOrgProjects
+      parameters:
+      - description: Organization ID
+        in: path
+        name: orgID
+        required: true
+        schema:
+          type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/schema.ProjectListResponse'
+          description: OK
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Not Found
+      summary: List an organization's projects
+      tags:
+      - organizations
+  /v1/orgs/{orgID}/roles:
+    get:
+      operationId: ListOrgRoles
+      parameters:
+      - description: Organization ID
+        in: path
+        name: orgID
+        required: true
+        schema:
+          type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/schema.OrgRoleListResponse'
+          description: OK
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Not Found
+      summary: List an organization's roles and their permissions
+      tags:
+      - organizations
+    post:
+      description: Needs org.manage_roles. You can only grant permissions you have.
+      operationId: CreateOrgRole
+      parameters:
+      - description: Organization ID
+        in: path
+        name: orgID
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/schema.SaveOrgRoleRequest'
+        description: Role
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/schema.OrgRoleListResponse'
+          description: OK
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Forbidden
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Conflict
+      summary: Create a role
+      tags:
+      - organizations
+  /v1/orgs/{orgID}/roles/{roleID}:
+    delete:
+      description: Needs org.manage_roles. Predefined roles and roles still given
+        to someone can't be deleted.
+      operationId: DeleteOrgRole
+      parameters:
+      - description: Organization ID
+        in: path
+        name: orgID
+        required: true
+        schema:
+          type: integer
+      - description: Role ID
+        in: path
+        name: roleID
+        required: true
+        schema:
+          type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/schema.OrgRoleListResponse'
+          description: OK
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Conflict
+      summary: Delete a role
+      tags:
+      - organizations
+    put:
+      description: Needs org.manage_roles. The owner role can't be changed, and you
+        can only grant permissions you have.
+      operationId: UpdateOrgRole
+      parameters:
+      - description: Organization ID
+        in: path
+        name: orgID
+        required: true
+        schema:
+          type: integer
+      - description: Role ID
+        in: path
+        name: roleID
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/schema.SaveOrgRoleRequest'
+        description: Role
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/schema.OrgRoleListResponse'
+          description: OK
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Conflict
+      summary: Change a role's name and permissions
       tags:
       - organizations
   /v1/pages:
@@ -3175,6 +4003,25 @@ paths:
       summary: Update a page
       tags:
       - pages
+  /v1/permissions:
+    get:
+      operationId: ListPermissions
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/schema.PermissionListResponse'
+          description: OK
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Internal Server Error
+      summary: List every permission a role can grant
+      tags:
+      - access
   /v1/projects:
     get:
       description: List Projects available on the platform
@@ -3360,6 +4207,72 @@ paths:
       summary: Update a Project
       tags:
       - projects
+  /v1/projects/{projectID}/access:
+    get:
+      description: The signed-in user's roles on the project and the permissions they
+        give, so clients only offer actions that will succeed
+      operationId: GetMyProjectAccess
+      parameters:
+      - description: Project ID
+        in: path
+        name: projectID
+        required: true
+        schema:
+          type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/schema.ProjectAccessResponse'
+          description: OK
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Not Found
+      summary: What the signed-in user may do on a project
+      tags:
+      - access
+  /v1/projects/{projectID}/access-audit:
+    get:
+      description: Every change to who has access to the project, newest first. Needs
+        project.manage_access.
+      operationId: ListProjectAccessAudit
+      parameters:
+      - description: Project ID
+        in: path
+        name: projectID
+        required: true
+        schema:
+          type: integer
+      - description: Page number, from 1
+        in: query
+        name: page
+        schema:
+          type: integer
+      - description: Entries per page, at most 100
+        in: query
+        name: pageSize
+        schema:
+          type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/schema.AccessAuditListResponse'
+          description: OK
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Forbidden
+      summary: List a project's access history
+      tags:
+      - access
   /v1/projects/{projectID}/archive:
     post:
       description: Mark a project as archived (inactive) without deleting it
@@ -3441,6 +4354,177 @@ paths:
       summary: Update project automated testing setting
       tags:
       - projects
+  /v1/projects/{projectID}/collaborators:
+    get:
+      description: People with access to this project only, with one of its organization's
+        roles. Organization members have access through their organization role.
+      operationId: ListProjectCollaborators
+      parameters:
+      - description: Project ID
+        in: path
+        name: projectID
+        required: true
+        schema:
+          type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/schema.ProjectCollaboratorListResponse'
+          description: OK
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Not Found
+      summary: List a project's collaborators
+      tags:
+      - access
+    post:
+      description: Give a user access to this project only, with one of the organization's
+        roles. Needs project.manage_access, and you can only give a role whose permissions
+        you have.
+      operationId: AddProjectCollaborator
+      parameters:
+      - description: Project ID
+        in: path
+        name: projectID
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/schema.AddMemberRequest'
+        description: Collaborator and role
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/schema.ProjectCollaboratorListResponse'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Bad Request
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Forbidden
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Conflict
+      summary: Add a collaborator to a project
+      tags:
+      - access
+  /v1/projects/{projectID}/collaborators/{userID}:
+    delete:
+      description: Needs project.manage_access, except to remove yourself, which any
+        collaborator may do to leave.
+      operationId: RemoveProjectCollaborator
+      parameters:
+      - description: Project ID
+        in: path
+        name: projectID
+        required: true
+        schema:
+          type: integer
+      - description: User ID of the collaborator
+        in: path
+        name: userID
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/schema.RemoveMemberRequest'
+        description: Optional reason
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/schema.ProjectCollaboratorListResponse'
+          description: OK
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Not Found
+      summary: Remove a collaborator from a project
+      tags:
+      - access
+    put:
+      operationId: UpdateProjectCollaboratorRole
+      parameters:
+      - description: Project ID
+        in: path
+        name: projectID
+        required: true
+        schema:
+          type: integer
+      - description: User ID of the collaborator
+        in: path
+        name: userID
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/schema.ChangeRoleRequest'
+        description: New role
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/schema.ProjectCollaboratorListResponse'
+          description: OK
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Conflict
+      summary: Change a collaborator's role
+      tags:
+      - access
   /v1/projects/{projectID}/documents:
     get:
       parameters:
@@ -3949,6 +5033,34 @@ paths:
       summary: View a Report file inline in the browser
       tags:
       - reports
+  /v1/projects/{projectID}/roles:
+    get:
+      description: The roles of the project's organization, for choosing a collaborator's
+        role without being a member of the organization.
+      operationId: ListProjectRoles
+      parameters:
+      - description: Project ID
+        in: path
+        name: projectID
+        required: true
+        schema:
+          type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/schema.OrgRoleListResponse'
+          description: OK
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Not Found
+      summary: List the roles a project's collaborators can have
+      tags:
+      - access
   /v1/projects/{projectID}/summary:
     get:
       description: Get summary of test cases for a project
@@ -4445,6 +5557,105 @@ paths:
       summary: Get all Testers for a specific Project
       tags:
       - projects
+  /v1/projects/{projectID}/testers/{userID}:
+    delete:
+      description: Remove a tester from one project. They stay a project member. Admins
+        only.
+      operationId: RemoveProjectTester
+      parameters:
+      - description: Project ID
+        in: path
+        name: projectID
+        required: true
+        schema:
+          type: integer
+      - description: User ID of the tester
+        in: path
+        name: userID
+        required: true
+        schema:
+          type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Bad Request
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Not Found
+      summary: Remove a tester from a project
+      tags:
+      - testers
+  /v1/projects/{projectID}/testers/{userID}/role:
+    post:
+      description: Change the job role (lead, engineer, client, ...) of a tester on
+        one project. Editors and admins only.
+      operationId: UpdateProjectTesterRole
+      parameters:
+      - description: Project ID
+        in: path
+        name: projectID
+        required: true
+        schema:
+          type: integer
+      - description: User ID of the tester
+        in: path
+        name: userID
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/schema.UpdateTesterRoleRequest'
+        description: New role
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Bad Request
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Not Found
+      summary: Change a tester's role on a project
+      tags:
+      - testers
   /v1/projects/{projectID}/testers/assign:
     post:
       description: Assign multiple testers to a project
@@ -4487,6 +5698,47 @@ paths:
       summary: Assign testers to a project
       tags:
       - projects
+  /v1/projects/{projectID}/transfer:
+    post:
+      description: Needs project.transfer on the project and project.create in the
+        new organization. Collaborators are removed, since roles belong to the organization.
+      operationId: TransferProject
+      parameters:
+      - description: Project ID
+        in: path
+        name: projectID
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/schema.TransferProjectRequest'
+        description: New organization
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/schema.ProjectAccessResponse'
+          description: OK
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Forbidden
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Conflict
+      summary: Move a project to another organization
+      tags:
+      - access
   /v1/projects/{projectID}/unarchive:
     post:
       description: Restore a previously archived project back to active state
@@ -4525,6 +5777,41 @@ paths:
       summary: Unarchive a Project
       tags:
       - projects
+  /v1/projects/{projectID}/visibility:
+    post:
+      description: Anyone signed in can view a public project; a private one is only
+        visible to roles with project.view. Needs project.manage_access.
+      operationId: UpdateProjectVisibility
+      parameters:
+      - description: Project ID
+        in: path
+        name: projectID
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/schema.UpdateProjectVisibilityRequest'
+        description: Visibility
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/schema.ProjectAccessResponse'
+          description: OK
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Forbidden
+      summary: Make a project public or private
+      tags:
+      - access
   /v1/projects/import:
     post:
       description: Import Projects from some source
@@ -5849,7 +7136,9 @@ paths:
     post:
       description: Closes and locks a Test Plan and generates its report. The plan
         stays closed if the report fails, then report is empty and the report can
-        be generated from the project reports
+        be generated from the project reports. Open test runs stop the plan from closing
+        unless close_open_test_runs is set, then they are closed along with the plan,
+        including failed ones and ones still waiting for a result
       operationId: CloseTestPlan
       parameters:
       - description: Test Plan ID
@@ -5862,7 +7151,8 @@ paths:
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/schema.CloseTestPlanRequest'
+        description: Close options
       responses:
         "200":
           content:
@@ -6004,6 +7294,18 @@ paths:
               schema:
                 $ref: '#/components/schemas/problemdetail.ProblemDetail'
           description: Bad Request
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Not Found
         "500":
           content:
             application/json:
@@ -7428,8 +8730,12 @@ paths:
       - users
   /v1/users/{userID}:
     delete:
-      description: Deactivate (soft delete) a user. The user can no longer log in
-        and is hidden from user lists.
+      description: |-
+        Deactivate (soft delete) a user. The user can no longer log in and is hidden from user lists.
+        Their project memberships end, and the projects they own are settled first: a user deleting
+        their own account must transfer projects that have other members, and may delete or keep
+        (as inactive) projects where they are the only member. A super admin deleting someone else
+        must choose a new owner from each project's admins, or becomes the owner when there is none.
       operationId: DeleteUser
       parameters:
       - description: User ID
@@ -7442,7 +8748,8 @@ paths:
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/schema.DeleteUserRequest'
+        description: What happens to the projects the user owns
       responses:
         "200":
           content:
@@ -7468,6 +8775,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/problemdetail.ProblemDetail'
           description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Conflict
         "500":
           content:
             application/json:
@@ -7553,6 +8866,35 @@ paths:
       summary: Update a User
       tags:
       - users
+  /v1/users/{userID}/deletion-check:
+    get:
+      description: Projects in the user's personal organization, and team organizations
+        where they are the only owner, with the members who could take over. The user
+        themself or a super admin only.
+      operationId: GetAccountDeletionCheck
+      parameters:
+      - description: User ID
+        in: path
+        name: userID
+        required: true
+        schema:
+          type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/schema.AccountDeletionCheck'
+          description: OK
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Forbidden
+      summary: What must be settled before a user's account is deleted
+      tags:
+      - users
   /v1/users/invite/{email}:
     post:
       description: Invite a User by email
@@ -7595,8 +8937,16 @@ paths:
       - users
   /v1/users/query:
     get:
-      description: Search all Users
+      description: Search active users by name or email, for picking someone to add.
+        Only their ID, name and email are returned.
       operationId: SearchUsers
+      parameters:
+      - description: Name or email to search for
+        in: query
+        name: keyword
+        required: true
+        schema:
+          type: string
       requestBody:
         content:
           application/json:
@@ -7607,7 +8957,7 @@ paths:
           content:
             application/json:
               schema:
-                type: object
+                $ref: '#/components/schemas/schema.CompactUserListResponse'
           description: OK
         "400":
           content:

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/golang-malawi/qatarina/internal/schema"
+	"github.com/golang-malawi/qatarina/internal/services"
 	"github.com/golang-malawi/qatarina/internal/validation"
 	"github.com/mark3labs/mcp-go/mcp"
 )
@@ -40,7 +41,7 @@ func (s *Server) listProjectEnvironments(ctx context.Context, req mcp.CallToolRe
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
-	if _, errResult := s.loadProject(ctx, int64(projectID)); errResult != nil {
+	if errResult := s.authorizeProject(ctx, int64(projectID), services.PermProjectView); errResult != nil {
 		return errResult, nil
 	}
 
@@ -65,7 +66,7 @@ func (s *Server) createProjectEnvironment(ctx context.Context, req mcp.CallToolR
 		return mcp.NewToolResultError(errs.Error()), nil
 	}
 
-	if _, errResult := s.loadProject(ctx, int64(projectID)); errResult != nil {
+	if errResult := s.authorizeProject(ctx, int64(projectID), services.PermEnvironmentManage); errResult != nil {
 		return errResult, nil
 	}
 

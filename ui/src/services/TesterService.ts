@@ -39,3 +39,12 @@ export function useDeleteTesterMutation(){
 export function useUpdateTesterRoleMutation() {
   return $api.useMutation("post", "/v1/testers/{testerID}/update-role");
 }
+/** Change a tester's job role on one project. */
+export function useUpdateProjectTesterRoleMutation() {
+  return $api.useMutation("post", "/v1/projects/{projectID}/testers/{userID}/role");
+}
+
+/** Remove a tester from one project; they stay a member. */
+export function useRemoveProjectTesterMutation() {
+  return $api.useMutation("delete", "/v1/projects/{projectID}/testers/{userID}");
+}
