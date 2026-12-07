@@ -131,7 +131,7 @@ function TestPlanTestRunsPage() {
         run.test_case_title,
         run.executed_by,
         run.result_state,
-        run.notes,
+        run.actual_result,
       ]
         .filter(Boolean)
         .join(" ")
@@ -412,17 +412,6 @@ function TestPlanTestRunsPage() {
                     </Grid>
 
                     <Separator />
-
-                    <Stack gap={2}>
-                      <Text fontSize="xs" color="fg.subtle">
-                        {t("test_plans.detail.notes")}
-                      </Text>
-                      {run.notes?.trim() ? (
-                        <MarkdownChecklist markdown={run.notes.trim()} />
-                      ) : (
-                        <Text color="fg.default">{t("test_plans.no_notes")}</Text>
-                      )}
-                    </Stack>
 
                     <AttachmentSection
                       latestResultId={run.latest_result_id}

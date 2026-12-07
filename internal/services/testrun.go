@@ -140,18 +140,12 @@ func (t *testRunService) Create(ctx context.Context, request *schema.TestRunRequ
 		if request.ExpectedResult != nil {
 			expectedResult = *request.ExpectedResult
 		}
-		notes := ""
-		if request.Notes != nil {
-			notes = *request.Notes
-		}
-
 		// Prepare commit data with feedback
 		commitRequest := &schema.CommitTestRunResult{
 			UserID:         int64(request.TestedByID),
 			TestRunID:      id.String(),
 			ActualResult:   actualResult,
 			ExpectedResult: expectedResult,
-			Notes:          notes,
 			State:          resultState,
 			TestedOn:       testedOn,
 			IsClosed:       false,
@@ -205,7 +199,6 @@ func (t *testRunService) CommitWithResultID(ctx context.Context, request *schema
 	_, err = t.queries.CommitTestRunResult(ctx, dbsqlc.CommitTestRunResultParams{
 		ID:             uuid.MustParse(request.TestRunID),
 		TestedByID:     common.NewNullInt32(int32(request.UserID)),
-		Notes:          request.Notes,
 		UpdatedAt:      common.NullTime(time.Now()),
 		ResultState:    request.State,
 		IsClosed:       common.NewNullBool(request.IsClosed),
@@ -225,7 +218,6 @@ func (t *testRunService) CommitWithResultID(ctx context.Context, request *schema
 		TestRunID:  uuid.MustParse(request.TestRunID),
 		Status:     request.State,
 		Result:     request.ActualResult,
-		Notes:      common.NullString(request.Notes),
 		ExecutedBy: common.NewNullInt32(int32(request.UserID)),
 		ExecutedAt: request.TestedOn,
 		CreatedAt:  time.Now(),
@@ -328,7 +320,6 @@ func (t *testRunService) Execute(ctx context.Context, request *schema.ExecuteTes
 		ID:             runUUID,
 		ResultState:    dbsqlc.TestRunState(request.Status),
 		TestedByID:     common.NewNullInt32(int32(request.ExecutedBy)),
-		Notes:          request.Notes,
 		ActualResult:   common.NullString(request.Result),
 		ExpectedResult: common.NullString(request.ExpectedResult),
 		EnvironmentID:  common.NewNullInt32(request.EnvironmentID),
@@ -343,7 +334,6 @@ func (t *testRunService) Execute(ctx context.Context, request *schema.ExecuteTes
 		TestRunID:  runUUID,
 		Status:     dbsqlc.TestRunState(request.Status),
 		Result:     request.Result,
-		Notes:      common.NullString(request.Notes),
 		ExecutedBy: common.NewNullInt32(int32(request.ExecutedBy)),
 		ExecutedAt: time.Now(),
 		CreatedAt:  time.Now(),
@@ -553,7 +543,6 @@ func (t *testRunService) FindFiltered(ctx context.Context, filter schema.TestRun
 			AssignedToID:   int64(row.AssignedToID.Int32),
 			ResultState:    string(row.ResultState),
 			IsClosed:       row.IsClosed.Bool,
-			Notes:          row.Notes,
 			ActualResult:   row.ActualResult.String,
 			ExpectedResult: row.ExpectedResult.String,
 			TestedOn:       row.TestedOn.Format(time.DateOnly),
@@ -580,7 +569,6 @@ func (t *testRunService) FindResults(ctx context.Context, testRunID string) ([]s
 			ID:             row.ID.String(),
 			Status:         string(row.Status),
 			Result:         row.Result,
-			Notes:          row.Notes.String,
 			ExecutedByID:   int64(row.ExecutedBy.Int32),
 			ExecutedByName: row.ExecutedByName,
 			ExecutedAt:     row.ExecutedAt.Format(time.RFC3339),

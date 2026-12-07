@@ -3293,7 +3293,6 @@ export interface components {
             id?: string;
             is_closed?: boolean;
             latest_result_id?: string;
-            notes?: string;
             project_id?: number;
             result_id?: string;
             result_state?: string;
@@ -3308,7 +3307,6 @@ export interface components {
             environment_id?: number;
             expected_result?: string;
             is_closed?: boolean;
-            notes?: string;
             /** @description State is the result of the test run */
             result_state: string;
             test_run_id: string;
@@ -3323,8 +3321,8 @@ export interface components {
             /** @description Content may be empty when the comment only carries attachments */
             content?: string;
             parent_comment_id?: string;
-            test_plan_id: number;
-            user_id: number;
+            test_plan_id?: number;
+            user_id?: number;
         };
         "schema.CreateOrgRequest": {
             address?: string;
@@ -3453,7 +3451,6 @@ export interface components {
             environment_id?: number;
             expected_result?: string;
             id: string;
-            notes?: string;
             result: string;
             status: string;
         };
@@ -3854,7 +3851,6 @@ export interface components {
             id?: string;
             is_draft?: boolean;
             kind?: string;
-            notes?: string;
             parent_code?: string;
             parent_test_case_id?: string;
             parent_title?: string;
@@ -3942,7 +3938,6 @@ export interface components {
             created_at?: string;
             environment_id?: number;
             expected_result?: string;
-            notes?: string;
             owner_id: number;
             project_id: number;
             result_state?: components["schemas"]["dbsqlc.TestRunState"];
@@ -3966,7 +3961,6 @@ export interface components {
             id?: string;
             is_closed?: boolean;
             latest_result_id?: string;
-            notes?: string;
             project_id?: number;
             result_state?: string;
             test_case_id?: string;
@@ -10791,7 +10785,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        /** @description Feedback data (actual_result, result_state, notes, etc.) */
+        /** @description Feedback data (actual_result, result_state, etc.) */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["schema.CommitTestRunResult"];

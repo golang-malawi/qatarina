@@ -259,7 +259,7 @@ func CommitTestRun(testRunService services.TestRunService, logger logging.Logger
 //	@Accept			json
 //	@Produce		json
 //	@Param			testRunID	path		string		true	"Test Run ID"
-//	@Param			request		body		schema.CommitTestRunResult	true	"Feedback data (actual_result, result_state, notes, etc.)"
+//	@Param			request		body		schema.CommitTestRunResult	true	"Feedback data (actual_result, result_state, etc.)"
 //	@Success		200			{object}	interface{}
 //	@Failure		400			{object}	problemdetail.ProblemDetail
 //	@Failure		500			{object}	problemdetail.ProblemDetail

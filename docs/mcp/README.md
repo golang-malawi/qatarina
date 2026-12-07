@@ -1166,7 +1166,7 @@ as the results are recorded under your name.
 `record_test_result` records a result the same way a tester does from their
 inbox. It takes a `test_plan_id`, a `test_case_id`, a `result` (`passed` or
 `failed`) and an `actual_result` describing what happened, and optionally an
-`expected_result` and `notes`. For example:
+`expected_result`. For example:
 
 > Record SNG028 in the Release 2.4 plan as failed: the reset email never
 > arrived.

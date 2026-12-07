@@ -1048,7 +1048,6 @@ func toTestCaseResponse(row dbsqlc.FindTestCasesByProjectIDRow) schema.TestCaseR
 		Status:          row.Status,
 		Result:          string(row.ResultState),
 		ExecutedBy:      int64(row.TestedByID.Int32),
-		Notes:           row.Notes,
 	}
 }
 
@@ -1450,7 +1449,6 @@ func (t *testCaseServiceImpl) FindLatestFailed(ctx context.Context, projectID, t
 			TestedByID:      int64(row.TestedByID.Int32),
 			TestedBy:        row.TestedBy,
 			ActualResult:    row.ActualResult.String,
-			Notes:           row.Notes,
 			FailedAt:        common.FormatNullTime(row.FailedAt),
 		})
 	}

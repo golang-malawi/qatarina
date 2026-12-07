@@ -398,8 +398,6 @@ components:
           type: boolean
         latest_result_id:
           type: string
-        notes:
-          type: string
         project_id:
           type: integer
         result_id:
@@ -427,8 +425,6 @@ components:
           type: string
         is_closed:
           type: boolean
-        notes:
-          type: string
         result_state:
           description: State is the result of the test run
           type: string
@@ -474,9 +470,6 @@ components:
           type: integer
         user_id:
           type: integer
-      required:
-      - test_plan_id
-      - user_id
       type: object
     schema.CreateOrgRequest:
       properties:
@@ -772,8 +765,6 @@ components:
         expected_result:
           type: string
         id:
-          type: string
-        notes:
           type: string
         result:
           type: string
@@ -1692,8 +1683,6 @@ components:
           type: boolean
         kind:
           type: string
-        notes:
-          type: string
         parent_code:
           type: string
         parent_test_case_id:
@@ -1876,8 +1865,6 @@ components:
           type: integer
         expected_result:
           type: string
-        notes:
-          type: string
         owner_id:
           type: integer
         project_id:
@@ -1926,8 +1913,6 @@ components:
         is_closed:
           type: boolean
         latest_result_id:
-          type: string
-        notes:
           type: string
         project_id:
           type: integer
@@ -8384,7 +8369,7 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/schema.CommitTestRunResult'
-        description: Feedback data (actual_result, result_state, notes, etc.)
+        description: Feedback data (actual_result, result_state, etc.)
         required: true
       responses:
         "200":

@@ -88,7 +88,6 @@ func StreamRunnerAndCommit(testRunService services.TestRunService, runID string,
 
 	commitReq := &schema.CommitTestRunResult{
 		TestRunID:      runID,
-		Notes:          "Executed via runner stream",
 		IsClosed:       true,
 		TestedOn:       time.Now(),
 		ActualResult:   actualResult,

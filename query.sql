@@ -309,8 +309,7 @@ SELECT
   CASE WHEN tr.is_closed THEN 'closed' ELSE 'open' END AS status,
   tr.result_state,
   tr.is_closed,
-  tr.tested_by_id,
-  tr.notes
+  tr.tested_by_id
 FROM test_cases tc
 JOIN test_runs tr ON tr.test_case_id = tc.id
 WHERE tc.project_id = sqlc.arg(project_id)
@@ -826,7 +825,6 @@ SELECT
     tr.code,
     tr.result_state,
     tr.is_closed,
-    tr.notes,
     tr.actual_result,
     tr.expected_result,
     tr.tested_on,
@@ -876,11 +874,11 @@ DELETE FROM test_runs WHERE project_id = $1;
 -- name: CreateNewTestRun :one
 INSERT INTO test_runs (
 id, project_id, test_plan_id, test_case_id, owner_id, tested_by_id, assigned_to_id, code, created_at, updated_at,
-result_state, is_closed, assignee_can_change_code, notes,reactions, tested_on, expected_result, environment_id
+result_state, is_closed, assignee_can_change_code, reactions, tested_on, expected_result, environment_id
 )
 VALUES (
 @id, @project_id, NULLIF(@test_plan_id, 0), @test_case_id, @owner_id, @tested_by_id, @assigned_to_id, @code, @created_at, @updated_at,
-'pending', false, false, 'None', '{}'::jsonb, now(), 'Test to Pass', @environment_id
+'pending', false, false, '{}'::jsonb, now(), 'Test to Pass', @environment_id
 )
 RETURNING id;
 
@@ -890,19 +888,18 @@ UPDATE test_runs SET
     updated_at = $3,
     result_state = $4,
     is_closed = $5,
-    notes = $6,
-    tested_on = $7,
-    actual_result = $8,
-    expected_result = $9,
-    environment_id = $10
+    tested_on = $6,
+    actual_result = $7,
+    expected_result = $8,
+    environment_id = $9
 WHERE id = $1
 RETURNING id;
 
 -- name: InsertTestRunResult :one
 INSERT INTO test_run_results (
-    id, test_run_id, status, result, notes, executed_by, executed_at, created_at, updated_at
+    id, test_run_id, status, result, executed_by, executed_at, created_at, updated_at
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8, $9
+    $1, $2, $3, $4, $5, $6, $7, $8
 )
 RETURNING id;
 
@@ -1171,10 +1168,9 @@ SELECT is_draft FROM test_cases WHERE id = $1;
 UPDATE test_runs
 SET result_state = $2,
 tested_by_id = $3,
-notes = $4,
-actual_result = $5,
-expected_result = $6,
-environment_id = $7,
+actual_result = $4,
+expected_result = $5,
+environment_id = $6,
 tested_on = NOW(),
 updated_at = NOW()
 WHERE id = $1;
@@ -1588,11 +1584,10 @@ SELECT
   tr.tested_by_id,
   COALESCE(u.display_name, '')::text AS tested_by,
   tr.actual_result,
-  tr.notes,
   tr.updated_at AS failed_at
 FROM test_cases tc
 JOIN LATERAL (
-  SELECT r.id, r.test_plan_id, r.tested_by_id, r.result_state, r.actual_result, r.notes, r.updated_at
+  SELECT r.id, r.test_plan_id, r.tested_by_id, r.result_state, r.actual_result, r.updated_at
   FROM test_runs r
   WHERE r.test_case_id = tc.id
     AND r.result_state <> 'pending'
@@ -1620,7 +1615,6 @@ SELECT
   tr.assigned_to_id,
   tr.result_state,
   tr.is_closed,
-  tr.notes,
   tr.actual_result,
   tr.expected_result,
   tr.tested_on,
@@ -1643,7 +1637,6 @@ SELECT
   trr.id,
   trr.status,
   trr.result,
-  trr.notes,
   trr.executed_by,
   COALESCE(u.display_name, '')::text AS executed_by_name,
   trr.executed_at

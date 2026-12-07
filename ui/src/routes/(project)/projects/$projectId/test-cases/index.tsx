@@ -1357,7 +1357,6 @@ function TestCasesTable({
           <Table.ColumnHeader>{t("test_cases.column.status")}</Table.ColumnHeader>
           <Table.ColumnHeader>{t("test_cases.column.result")}</Table.ColumnHeader>
           <Table.ColumnHeader>{t("test_cases.column.executed_by")}</Table.ColumnHeader>
-          <Table.ColumnHeader>{t("test_cases.column.notes")}</Table.ColumnHeader>
         </Table.Row>
       </Table.Header>
       <Table.Body>
@@ -1368,7 +1367,6 @@ function TestCasesTable({
             <Table.Cell>{tc.status}</Table.Cell>
             <Table.Cell>{tc.result}</Table.Cell>
             <Table.Cell>{userMap[tc.executed_by] ?? tc.executed_by}</Table.Cell>
-            <Table.Cell>{tc.notes}</Table.Cell>
           </Table.Row>
         ))}
       </Table.Body>

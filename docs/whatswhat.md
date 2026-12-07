@@ -112,7 +112,6 @@ documentation in other files, or other places. We will see.
 	"test_results": [
 		{
 			"test_run_id": "01917a6f-d250-78d1-8f61-5d301921fc28",
-			"notes": "The test failed",
 			"is_closed": true,
 			"tested_on": "2024-01-01",
 			"actual_result": "Everything failed!",
@@ -120,7 +119,6 @@ documentation in other files, or other places. We will see.
 		},
 		{
 			"test_run_id": "01917a6f-d250-78d1-8f61-5d301921fc28",
-			"notes": "The test failed",
 			"is_closed": true,
 			"tested_on": "2024-01-01",
 			"actual_result": "Everything failed!",

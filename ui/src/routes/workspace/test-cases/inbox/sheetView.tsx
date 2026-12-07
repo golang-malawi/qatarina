@@ -98,7 +98,7 @@ const isLocked = (tc: AssignedTestCase) =>
   Boolean(tc.is_draft || tc.is_closed || tc.is_test_plan_closed);
 
 // A row is a test case in a test plan, the same test case can show once per plan,
-// so typed statuses, notes and attachments are kept per row
+// so typed results, statuses and attachments are kept per row
 const rowKey = (tc: AssignedTestCase) => `${tc.test_plan_id ?? 0}:${tc.id ?? ""}`;
 
 // Tickable markdown checklist whose ticks are shared with the inbox test case view
@@ -162,8 +162,10 @@ export function SheetView({
   const setColumnFilter = (key: keyof ColumnFilters, value: string) =>
     setColumnFilters((prev) => ({ ...prev, [key]: value }));
   const [sheetStatuses, setSheetStatuses] = useState<Record<string, "passed" | "failed">>({});
-  const [sheetNotes, setSheetNotes] = useState<Record<string, string>>({});
+  const [sheetResults, setSheetResults] = useState<Record<string, string>>({});
   const [sheetAttachments, setSheetAttachments] = useState<Record<string, File[]>>({});
+  const setRowResult = (testCaseId: string, result: string) =>
+    setSheetResults((prev) => ({ ...prev, [testCaseId]: result }));
   const setRowAttachments = (testCaseId: string, files: File[]) =>
     setSheetAttachments((prev) => ({ ...prev, [testCaseId]: files }));
   const [selectedTestCaseForDetails, setSelectedTestCaseForDetails] =
@@ -324,10 +326,10 @@ export function SheetView({
       tc: components["schemas"]["schema.AssignedTestCase"];
       status: "passed" | "failed";
     }) => {
-      const resText = t("test_cases.sheet_view.executed_via", "Executed via Sheet View");
-      const noteText = sheetNotes[rowKey(tc)] || "";
+      const resText = sheetResults[rowKey(tc)] ?? "";
 
       if (!tc.id) throw new Error("Test case ID is missing.");
+      if (!resText.trim()) throw new Error("Observed behaviour (result) is required.");
       if (isLocked(tc)) throw new Error("Draft and closed test cases, and test cases of closed test plans, can't be recorded.");
       if (!currentUser?.user_id) throw new Error("User ID is missing.");
       if (!tc.project_id || !tc.test_plan_id) {
@@ -349,7 +351,6 @@ export function SheetView({
         test_run_id: run.id,
         result_state: status,
         actual_result: resText,
-        notes: noteText,
         // snapshot of the description with the steps the tester ticked, as the inbox view does
         expected_result: tc.description
           ? applyChecklistState(
@@ -394,6 +395,7 @@ export function SheetView({
         });
       }
       if (variables.tc.id) {
+        setRowResult(rowKey(variables.tc), "");
         setRowAttachments(rowKey(variables.tc), []);
       }
       queryClient.invalidateQueries({ queryKey: ["testCases", "inbox"] });
@@ -491,7 +493,7 @@ export function SheetView({
               <Table.ColumnHeader width="10%">{t("test_cases.column.environment", "Environment")}</Table.ColumnHeader>
               <Table.ColumnHeader width="8%">{t("test_cases.column.last_result", "Last Result")}</Table.ColumnHeader>
               <Table.ColumnHeader width="9%">{t("test_cases.column.status", "Status")}</Table.ColumnHeader>
-              <Table.ColumnHeader width="16%">{t("test_cases.column.comments", "Comments")}</Table.ColumnHeader>
+              <Table.ColumnHeader width="16%">{t("test_cases.column.result", "Result")}</Table.ColumnHeader>
               <Table.ColumnHeader width="8%" textAlign="center">{t("test_cases.column.actions", "Actions")}</Table.ColumnHeader>
             </Table.Row>
             {/* Per-column filters */}
@@ -593,8 +595,8 @@ export function SheetView({
                     environmentMap={environmentMap}
                     sheetStatuses={sheetStatuses}
                     setSheetStatuses={setSheetStatuses}
-                    sheetNotes={sheetNotes}
-                    setSheetNotes={setSheetNotes}
+                    resultText={sheetResults[rowKey(tc)] ?? ""}
+                    onResultChange={(result) => setRowResult(rowKey(tc), result)}
                     attachments={sheetAttachments[rowKey(tc)] ?? []}
                     onAttachmentsChange={(files) => tc.id && setRowAttachments(rowKey(tc), files)}
                     onViewDetails={() => setSelectedTestCaseForDetails(tc)}
@@ -833,8 +835,8 @@ interface TestCaseRowProps {
   environmentMap: Record<number, string>;
   sheetStatuses: Record<string, "passed" | "failed">;
   setSheetStatuses: React.Dispatch<React.SetStateAction<Record<string, "passed" | "failed">>>;
-  sheetNotes: Record<string, string>;
-  setSheetNotes: React.Dispatch<React.SetStateAction<Record<string, string>>>;
+  resultText: string;
+  onResultChange: (result: string) => void;
   attachments: File[];
   onAttachmentsChange: (files: File[]) => void;
   onViewDetails: () => void;
@@ -852,8 +854,8 @@ const TestCaseRow = React.forwardRef<HTMLTableRowElement, TestCaseRowProps>(
       environmentMap,
       sheetStatuses,
       setSheetStatuses,
-      sheetNotes,
-      setSheetNotes,
+      resultText,
+      onResultChange,
       attachments,
       onAttachmentsChange,
       onViewDetails,
@@ -863,6 +865,7 @@ const TestCaseRow = React.forwardRef<HTMLTableRowElement, TestCaseRowProps>(
   ) {
     const { t } = useTranslation();
     const locked = isLocked(tc);
+    const hasResultText = resultText.trim().length > 0;
     const attachmentInputRef = useRef<HTMLInputElement | null>(null);
     const lockedReason = tc.is_test_plan_closed
       ? t("test_cases.sheet_view.locked_plan_closed", "This test plan is closed. Results can no longer be recorded.")
@@ -1001,29 +1004,23 @@ const TestCaseRow = React.forwardRef<HTMLTableRowElement, TestCaseRowProps>(
           </select>
         </Table.Cell>
 
-        {/* Comments Column */}
+        {/* Result and Attachments Column */}
         <Table.Cell border="1px solid" borderColor="border" p={1}>
           <Textarea
             size="xs"
-            placeholder={t("test_cases.sheet_view.comments_placeholder", "Comments...")}
-            value={sheetNotes[rowKey(tc)] || ""}
+            placeholder="Observed behaviour (result)"
+            aria-label="Observed behaviour (result)"
+            aria-required="true"
+            value={resultText}
+            onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => onResultChange(e.target.value)}
             disabled={locked}
-            borderRadius="2px"
-            borderColor="border.emphasized"
-            bg="bg.surface"
             rows={2}
             minH="42px"
             p={1.5}
             fontSize="12px"
             lineHeight="short"
-            resize="none"
+            resize="vertical"
             w="100%"
-            onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) =>
-              setSheetNotes({
-                ...sheetNotes,
-                [rowKey(tc)]: e.target.value,
-              })
-            }
           />
           <Flex align="center" gap={1} mt={1} wrap="wrap">
             <input
@@ -1095,7 +1092,7 @@ const TestCaseRow = React.forwardRef<HTMLTableRowElement, TestCaseRowProps>(
           <Button
             size="2xs"
             colorPalette="brand"
-            disabled={locked || !sheetStatuses[rowKey(tc)]}
+            disabled={locked || !sheetStatuses[rowKey(tc)] || !hasResultText}
             title={locked ? lockedReason : undefined}
             loading={executeMutation.isPending}
             onClick={() => {

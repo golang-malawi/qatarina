@@ -70,7 +70,6 @@ class TestScenario{}
 
 class TestResult{
     test_case: TestCase
-    notes: String 
     recorded_by: Tester 
     reported_at: Timestamp
     passed: boolean
