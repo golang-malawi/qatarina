@@ -2,7 +2,6 @@
 package v1
 
 import (
-	"context"
 	"database/sql"
 	"errors"
 	"strconv"
@@ -28,9 +27,14 @@ import (
 //	@Failure		400	{object}	problemdetail.ProblemDetail
 //	@Failure		500	{object}	problemdetail.ProblemDetail
 //	@Router			/v1/testers [get]
-func ListTesters(testerService services.TesterService, logger logging.Logger) fiber.Handler {
+func ListTesters(testerService services.TesterService, accessService services.AccessService, logger logging.Logger) fiber.Handler {
 	return func(c *fiber.Ctx) error {
-		testers, err := testerService.FindAll(context.Background())
+		filter, err := visibleProjects(c, accessService)
+		if err != nil {
+			logger.Error(loggedmodule.ApiTesters, "failed to load visible projects", "error", err)
+			return problemdetail.ServerErrorProblem(c, "failed to fetch testers")
+		}
+		testers, err := testerService.FindAll(c.Context(), filter)
 		if err != nil {
 			logger.Error(loggedmodule.ApiTesters, "failed to fetch testers", "error", err)
 			return problemdetail.ServerErrorProblem(c, "failed to fetch testers")
@@ -86,7 +90,7 @@ func SearchTesters(testerService services.TesterService, logger logging.Logger) 
 //	@Failure		400			{object}	problemdetail.ProblemDetail
 //	@Failure		500			{object}	problemdetail.ProblemDetail
 //	@Router			/v1/testers/{testerID} [get]
-func GetOneTester(testerService services.TesterService, logger logging.Logger) fiber.Handler {
+func GetOneTester(testerService services.TesterService, accessService services.AccessService, logger logging.Logger) fiber.Handler {
 	return func(c *fiber.Ctx) error {
 		testerID, err := c.ParamsInt("testerID", 0)
 		if err != nil {
@@ -102,7 +106,91 @@ func GetOneTester(testerService services.TesterService, logger logging.Logger) f
 			logger.Error(loggedmodule.ApiTesters, "failed to retrieve project tester", "error", err)
 			return problemdetail.ServerErrorProblem(c, "failed to retrieve project tester")
 		}
+		filter, err := visibleProjects(c, accessService)
+		if err != nil {
+			logger.Error(loggedmodule.ApiTesters, "failed to load visible projects", "error", err)
+			return problemdetail.ServerErrorProblem(c, "failed to retrieve project tester")
+		}
+		if !filter.Allows(tester.ProjectID) {
+			return problemdetail.NotFound(c, "no project tester found")
+		}
 		return c.JSON(tester)
+	}
+}
+
+// UpdateProjectTesterRole godoc
+//
+//	@ID				UpdateProjectTesterRole
+//	@Summary		Change a tester's role on a project
+//	@Description	Change the job role (lead, engineer, client, ...) of a tester on one project. Editors and admins only.
+//	@Tags			testers
+//	@Accept			json
+//	@Produce		json
+//	@Param			projectID	path		int							true	"Project ID"
+//	@Param			userID		path		int							true	"User ID of the tester"
+//	@Param			request		body		schema.UpdateTesterRoleRequest	true	"New role"
+//	@Success		200			{object}	interface{}
+//	@Failure		400			{object}	problemdetail.ProblemDetail
+//	@Failure		403			{object}	problemdetail.ProblemDetail
+//	@Failure		404			{object}	problemdetail.ProblemDetail
+//	@Router			/v1/projects/{projectID}/testers/{userID}/role [post]
+func UpdateProjectTesterRole(testerService services.TesterService, logger logging.Logger) fiber.Handler {
+	return func(c *fiber.Ctx) error {
+		projectID, err := common.ParseIDFromCtx(c, "projectID")
+		if err != nil {
+			return problemdetail.BadRequest(c, "invalid parameter for projectID")
+		}
+		userID, err := common.ParseIDFromCtx(c, "userID")
+		if err != nil {
+			return problemdetail.BadRequest(c, "invalid parameter for userID")
+		}
+		var request schema.UpdateTesterRoleRequest
+		if _, err := common.ParseBodyThenValidate(c, &request); err != nil {
+			return problemdetail.ValidationErrors(c, "invalid data in the request", err)
+		}
+		if err := testerService.UpdateRoleInProject(c.Context(), projectID, userID, request.Role); err != nil {
+			if errors.Is(err, services.ErrNotFound) {
+				return problemdetail.NotFound(c, "no tester found on this project")
+			}
+			logger.Error(loggedmodule.ApiTesters, "failed to update tester role", "error", err)
+			return problemdetail.ServerErrorProblem(c, "failed to update tester role")
+		}
+		return c.JSON(fiber.Map{"message": "Tester role updated"})
+	}
+}
+
+// RemoveProjectTester godoc
+//
+//	@ID				RemoveProjectTester
+//	@Summary		Remove a tester from a project
+//	@Description	Remove a tester from one project. They stay a project member. Admins only.
+//	@Tags			testers
+//	@Produce		json
+//	@Param			projectID	path		int	true	"Project ID"
+//	@Param			userID		path		int	true	"User ID of the tester"
+//	@Success		200			{object}	interface{}
+//	@Failure		400			{object}	problemdetail.ProblemDetail
+//	@Failure		403			{object}	problemdetail.ProblemDetail
+//	@Failure		404			{object}	problemdetail.ProblemDetail
+//	@Router			/v1/projects/{projectID}/testers/{userID} [delete]
+func RemoveProjectTester(testerService services.TesterService, logger logging.Logger) fiber.Handler {
+	return func(c *fiber.Ctx) error {
+		projectID, err := common.ParseIDFromCtx(c, "projectID")
+		if err != nil {
+			return problemdetail.BadRequest(c, "invalid parameter for projectID")
+		}
+		userID, err := common.ParseIDFromCtx(c, "userID")
+		if err != nil {
+			return problemdetail.BadRequest(c, "invalid parameter for userID")
+		}
+		if err := testerService.RemoveFromProject(c.Context(), projectID, userID); err != nil {
+			if errors.Is(err, services.ErrNotFound) {
+				return problemdetail.NotFound(c, "no tester found on this project")
+			}
+			logger.Error(loggedmodule.ApiTesters, "failed to remove tester", "error", err)
+			return problemdetail.ServerErrorProblem(c, "failed to remove tester")
+		}
+		return c.JSON(fiber.Map{"message": "Tester removed from the project"})
 	}
 }
 

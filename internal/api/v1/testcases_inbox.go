@@ -40,6 +40,32 @@ func parseInboxFilters(ctx *fiber.Ctx) *schema.InboxFilterParams {
 	}
 }
 
+// limitInboxToVisible narrows the inbox to the projects the user can still
+// see, so assignments in a private project they have left stay hidden. It
+// returns false when no project is left, in which case the inbox is empty:
+// the services treat an empty project list as every project.
+func limitInboxToVisible(ctx *fiber.Ctx, accessService services.AccessService, params *schema.InboxFilterParams) (bool, error) {
+	filter, err := visibleProjects(ctx, accessService)
+	if err != nil {
+		return false, err
+	}
+	if filter.All {
+		return true, nil
+	}
+	if len(params.Projects) == 0 {
+		params.Projects = filter.IDList()
+	} else {
+		kept := make([]int32, 0, len(params.Projects))
+		for _, id := range params.Projects {
+			if filter.Allows(int64(id)) {
+				kept = append(kept, id)
+			}
+		}
+		params.Projects = kept
+	}
+	return len(params.Projects) > 0, nil
+}
+
 // ListAssignedTestCases godoc
 //
 //	@ID             ListAssignedTestCases
@@ -60,7 +86,7 @@ func parseInboxFilters(ctx *fiber.Ctx) *schema.InboxFilterParams {
 //	@Failure        400         {object}    problemdetail.ProblemDetail
 //	@Failure        500         {object}    problemdetail.ProblemDetail
 //	@Router         /v1/me/test-cases/inbox [get]
-func ListAssignedTestCases(testCasesService services.TestCaseService, logger logging.Logger) fiber.Handler {
+func ListAssignedTestCases(testCasesService services.TestCaseService, accessService services.AccessService, logger logging.Logger) fiber.Handler {
 	return func(ctx *fiber.Ctx) error {
 		page := ctx.QueryInt("page", 1)
 		pageSize := ctx.QueryInt("pageSize", 20)
@@ -68,6 +94,18 @@ func ListAssignedTestCases(testCasesService services.TestCaseService, logger log
 		params := parseInboxFilters(ctx)
 		params.PageSize = pageSize
 		params.Page = (page - 1) * pageSize
+
+		visible, err := limitInboxToVisible(ctx, accessService, params)
+		if err != nil {
+			logger.Error(loggedmodule.ApiTestCases, "failed to load visible projects", "error", err)
+			return problemdetail.ServerErrorProblem(ctx, "failed to fetch assigned test cases")
+		}
+		if !visible {
+			return ctx.JSON(schema.AssignedTestCaseListResponse{
+				TestCases:  []schema.AssignedTestCase{},
+				Pagination: &schema.Pagination{Page: page, PageSize: pageSize},
+			})
+		}
 
 		testCases, totalCount, err := testCasesService.FindAllAssignedToUser(ctx.Context(), params)
 		if err != nil {
@@ -100,15 +138,40 @@ func ListAssignedTestCases(testCasesService services.TestCaseService, logger log
 //	@Success        200         {object}    schema.InboxFilterOptionsResponse
 //	@Failure        500         {object}    problemdetail.ProblemDetail
 //	@Router         /v1/me/test-cases/inbox/filter-options [get]
-func GetInboxFilterOptions(testCasesService services.TestCaseService, logger logging.Logger) fiber.Handler {
+func GetInboxFilterOptions(testCasesService services.TestCaseService, accessService services.AccessService, logger logging.Logger) fiber.Handler {
 	return func(ctx *fiber.Ctx) error {
 		params := parseInboxFilters(ctx)
+		filter, err := visibleProjects(ctx, accessService)
+		if err != nil {
+			logger.Error(loggedmodule.ApiTestCases, "failed to load visible projects", "error", err)
+			return problemdetail.ServerErrorProblem(ctx, "failed to fetch inbox filter options")
+		}
+		visible, err := limitInboxToVisible(ctx, accessService, params)
+		if err != nil {
+			logger.Error(loggedmodule.ApiTestCases, "failed to load visible projects", "error", err)
+			return problemdetail.ServerErrorProblem(ctx, "failed to fetch inbox filter options")
+		}
+		empty := schema.InboxFilterOptionsResponse{
+			Projects:     []schema.InboxFilterOption{},
+			Environments: []schema.InboxFilterOption{},
+			TestPlans:    []schema.InboxFilterOption{},
+			Modules:      []schema.InboxFilterOption{},
+		}
+		if !visible {
+			return ctx.JSON(empty)
+		}
 
 		options, err := testCasesService.FindInboxFilterOptions(ctx.Context(), params.UserID, params.IncludeClosed, params.Projects)
 		if err != nil {
 			logger.Error(loggedmodule.ApiTestCases, "failed to fetch inbox filter options", "error", err)
 			return problemdetail.ServerErrorProblem(ctx, "failed to fetch inbox filter options")
 		}
+		// The project choices come from the whole inbox, so drop the ones the
+		// user can no longer see
+		options.Projects = onlyVisible(options.Projects, filter, func(o schema.InboxFilterOption) int64 {
+			id, _ := strconv.ParseInt(o.Value, 10, 64)
+			return id
+		})
 
 		return ctx.JSON(options)
 	}
@@ -171,7 +234,7 @@ func GetAssignedTestCase(testCasesService services.TestCaseService, logger loggi
 //	@Failure        404         {object}    problemdetail.ProblemDetail
 //	@Failure        500         {object}    problemdetail.ProblemDetail
 //	@Router         /v1/me/test-cases/inbox/{testCaseID}/navigation [get]
-func GetInboxNavigation(testCasesService services.TestCaseService, logger logging.Logger) fiber.Handler {
+func GetInboxNavigation(testCasesService services.TestCaseService, accessService services.AccessService, logger logging.Logger) fiber.Handler {
 	return func(ctx *fiber.Ctx) error {
 		testCaseID := ctx.Params("testCaseID", "")
 		if _, err := uuid.Parse(testCaseID); err != nil {
@@ -183,7 +246,17 @@ func GetInboxNavigation(testCasesService services.TestCaseService, logger loggin
 			return problemdetail.BadRequest(ctx, "invalid test plan id")
 		}
 
-		nav, err := testCasesService.FindInboxNavigation(ctx.Context(), parseInboxFilters(ctx), testCaseID, int64(testPlanID))
+		params := parseInboxFilters(ctx)
+		visible, err := limitInboxToVisible(ctx, accessService, params)
+		if err != nil {
+			logger.Error(loggedmodule.ApiTestCases, "failed to load visible projects", "error", err)
+			return problemdetail.ServerErrorProblem(ctx, "failed to find inbox navigation")
+		}
+		if !visible {
+			return problemdetail.NotFound(ctx, "test case not found in inbox")
+		}
+
+		nav, err := testCasesService.FindInboxNavigation(ctx.Context(), params, testCaseID, int64(testPlanID))
 		if err != nil {
 			if errors.Is(err, services.ErrNotFound) {
 				return problemdetail.NotFound(ctx, "test case not found in inbox")
@@ -207,11 +280,21 @@ func GetInboxNavigation(testCasesService services.TestCaseService, logger loggin
 //	@Success        200         {object}    schema.InboxUnseenCountResponse
 //	@Failure        500         {object}    problemdetail.ProblemDetail
 //	@Router         /v1/me/test-cases/inbox/unseen-count [get]
-func GetInboxUnseenCount(testCasesService services.TestCaseService, logger logging.Logger) fiber.Handler {
+func GetInboxUnseenCount(testCasesService services.TestCaseService, accessService services.AccessService, logger logging.Logger) fiber.Handler {
 	return func(ctx *fiber.Ctx) error {
 		userID := authutil.GetAuthUserID(ctx)
 
-		count, err := testCasesService.CountUnseenAssignedToUser(ctx.Context(), userID)
+		params := &schema.InboxFilterParams{}
+		visible, err := limitInboxToVisible(ctx, accessService, params)
+		if err != nil {
+			logger.Error(loggedmodule.ApiTestCases, "failed to load visible projects", "error", err)
+			return problemdetail.ServerErrorProblem(ctx, "failed to count unseen test cases")
+		}
+		if !visible {
+			return ctx.JSON(schema.InboxUnseenCountResponse{UnseenCount: 0})
+		}
+
+		count, err := testCasesService.CountUnseenAssignedToUser(ctx.Context(), userID, params.Projects)
 		if err != nil {
 			logger.Error(loggedmodule.ApiTestCases, "failed to count unseen test cases", "error", err)
 			return problemdetail.ServerErrorProblem(ctx, "failed to count unseen test cases")

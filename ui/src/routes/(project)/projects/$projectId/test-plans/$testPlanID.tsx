@@ -34,19 +34,21 @@ import {
   IconX,
 } from "@tabler/icons-react";
 import { useState, useEffect } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   closeTestPlan,
   reopenTestPlan,
   useTestPlanQuery,
   useTestPlanTesterProgressQuery,
   changeTestPlanEnvironment,
+  invalidateTestPlanProgress,
 } from "@/services/TestPlanService";
 import { openReportInNewTab, saveReportFile } from "@/services/ReportService";
 import { getTestRunsByPlan } from "@/services/TestRunService";
 import { countOpenTestRuns } from "@/lib/test-runs";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { ExperimentalBadge } from "@/components/ui/experimental-badge";
+import { Checkbox } from "@/components/ui/checkbox";
 import { MetricCard } from "@/components/ui/metric-card";
 import { toaster } from "@/components/ui/toaster";
 import { ErrorState, LoadingState } from "@/components/ui/page-states";
@@ -55,6 +57,7 @@ import type { components } from "@/lib/api/v1";
 import { formatHumanDateTime } from "@/lib/date-time";
 import $api from "@/lib/api/query";
 import { useTranslation } from "react-i18next";
+import { useProjectAccess } from "@/hooks/useProjectAccess";
 
 type TestPlanData = components["schemas"]["schema.TestPlanResponseItem"];
 
@@ -85,7 +88,14 @@ export const Route = createFileRoute(
 function ViewTestPlan() {
   const { t } = useTranslation();
   const { projectId, testPlanID } = Route.useParams();
+  // Running, closing and reopening the plan take the editor role
+  const { can } = useProjectAccess(projectId);
   const [isClosing, setIsClosing] = useState(false);
+  // Ticked in the close dialog to close the open test runs along with the plan
+  const [closeOpenRuns, setCloseOpenRuns] = useState(false);
+  // A second tick, confirming the owner means to close a plan with unfinished or failed runs
+  const [confirmedUnfinished, setConfirmedUnfinished] = useState(false);
+  const queryClient = useQueryClient();
   const matchRoute = useMatchRoute();
 
   const {
@@ -123,12 +133,20 @@ function ViewTestPlan() {
     queryFn: () => getTestRunsByPlan(testPlanID),
   });
   const openRuns = countOpenTestRuns(testRunsQuery.data?.test_runs ?? []);
-  const hasOpenRuns = openRuns.waitingForResult > 0 || openRuns.awaitingReview > 0;
+  const openRunCount = openRuns.waitingForResult + openRuns.awaitingReview;
+  const hasOpenRuns = openRunCount > 0;
+  const closingOpenRuns = hasOpenRuns && closeOpenRuns;
+  // Runs never tested or that failed mean the plan may not be finished, so closing them
+  // needs a second confirmation, to keep plans from being closed by accident
+  const hasUnfinishedRuns = openRuns.waitingForResult > 0 || openRuns.failed > 0;
+  const otherUnreviewed = openRuns.awaitingReview - openRuns.failed;
   // Untested test cases only warn, so closing goes ahead, also when progress is unknown
-  const closeNeedsCare = notTestedCount > 0 || progressQuery.isError;
+  const closeNeedsCare = notTestedCount > 0 || progressQuery.isError || closingOpenRuns;
 
   // Results may have been recorded or testers assigned since these were loaded
   const refreshCloseChecks = () => {
+    setCloseOpenRuns(false);
+    setConfirmedUnfinished(false);
     progressQuery.refetch();
     testRunsQuery.refetch();
   };
@@ -183,8 +201,13 @@ function ViewTestPlan() {
     if (!testPlan.id) return;
     try {
       setIsClosing(true);
-      const result = await closeTestPlan(testPlan.id);
+      const result = await closeTestPlan(testPlan.id, closingOpenRuns);
       await refetch();
+      if (closingOpenRuns) {
+        // The closed test runs move from awaiting review to reviewed
+        testRunsQuery.refetch();
+        invalidateTestPlanProgress(queryClient, testPlan.id);
+      }
       if (result?.report) {
         toaster.success({ title: t("test_plans.close.success") });
       } else {
@@ -277,7 +300,7 @@ function ViewTestPlan() {
                 </Button>
               </>
             )}
-            {testPlan.is_complete || isLocked ? (
+            {!can("test_plan.update") ? null : testPlan.is_complete || isLocked ? (
               <ConfirmDialog
                 title={t("test_plans.reopen.confirm_title")}
                 description={t("test_plans.reopen.confirm_description")}
@@ -297,15 +320,21 @@ function ViewTestPlan() {
                 title={t("test_plans.close.confirm_title")}
                 description={t("test_plans.close.confirm_description")}
                 confirmLabel={
-                  closeNeedsCare
-                    ? t("test_plans.close.confirm_anyway")
-                    : t("test_plans.close.confirm")
+                  closingOpenRuns
+                    ? t("test_plans.close.confirm_with_runs", { count: openRunCount })
+                    : closeNeedsCare
+                      ? t("test_plans.close.confirm_anyway")
+                      : t("test_plans.close.confirm")
                 }
                 cancelLabel={t("test_plans.cancel")}
                 confirmColorPalette={closeNeedsCare ? "orange" : "green"}
                 // The server refuses to close while test runs are open, so wait for the
-                // latest runs and do not offer to close while any are open
-                confirmDisabled={hasOpenRuns || testRunsQuery.isFetching}
+                // latest runs and only offer to close once the owner chose to close them too
+                confirmDisabled={
+                  (hasOpenRuns && !closeOpenRuns) ||
+                  (closingOpenRuns && hasUnfinishedRuns && !confirmedUnfinished) ||
+                  testRunsQuery.isFetching
+                }
                 onOpen={refreshCloseChecks}
                 onConfirm={handleMarkComplete}
                 trigger={
@@ -317,7 +346,7 @@ function ViewTestPlan() {
                 {(closeDialog) => (
                   <Stack gap={3} mt={4}>
                     {hasOpenRuns && (
-                      <Alert.Root status="error" alignItems="flex-start">
+                      <Alert.Root status={closeOpenRuns ? "warning" : "error"} alignItems="flex-start">
                         <Alert.Indicator />
                         <Alert.Content>
                           <Alert.Title>{t("test_plans.close.open_runs_title")}</Alert.Title>
@@ -354,6 +383,64 @@ function ViewTestPlan() {
                                 </Text>
                               )}
                               <Text>{t("test_plans.close.open_runs_hint")}</Text>
+                              <Checkbox
+                                mt={2}
+                                colorPalette="orange"
+                                checked={closeOpenRuns}
+                                onCheckedChange={({ checked }) => {
+                                  setCloseOpenRuns(checked === true);
+                                  setConfirmedUnfinished(false);
+                                }}
+                              >
+                                {t("test_plans.close.close_open_runs", { count: openRunCount })}
+                              </Checkbox>
+                            </Stack>
+                          </Alert.Description>
+                        </Alert.Content>
+                      </Alert.Root>
+                    )}
+                    {closingOpenRuns && (
+                      <Alert.Root status={hasUnfinishedRuns ? "error" : "warning"} alignItems="flex-start">
+                        <Alert.Indicator />
+                        <Alert.Content>
+                          <Alert.Title>
+                            {hasUnfinishedRuns
+                              ? t("test_plans.close.unfinished_title")
+                              : t("test_plans.close.unreviewed_title")}
+                          </Alert.Title>
+                          <Alert.Description>
+                            <Stack gap={2} mt={1}>
+                              <Box as="ul" ps={5} listStyleType="disc">
+                                {openRuns.waitingForResult > 0 && (
+                                  <li>
+                                    {t("test_plans.close.unfinished_pending", { count: openRuns.waitingForResult })}
+                                  </li>
+                                )}
+                                {openRuns.failed > 0 && (
+                                  <li>
+                                    {t("test_plans.close.unfinished_failed", { count: openRuns.failed })}
+                                  </li>
+                                )}
+                                {otherUnreviewed > 0 && (
+                                  <li>
+                                    {t("test_plans.close.unfinished_unreviewed", { count: otherUnreviewed })}
+                                  </li>
+                                )}
+                              </Box>
+                              <Text>
+                                {hasUnfinishedRuns
+                                  ? t("test_plans.close.unfinished_explanation")
+                                  : t("test_plans.close.unreviewed_explanation")}
+                              </Text>
+                              {hasUnfinishedRuns && (
+                                <Checkbox
+                                  colorPalette="red"
+                                  checked={confirmedUnfinished}
+                                  onCheckedChange={({ checked }) => setConfirmedUnfinished(checked === true)}
+                                >
+                                  {t("test_plans.close.unfinished_confirm")}
+                                </Checkbox>
+                              )}
                             </Stack>
                           </Alert.Description>
                         </Alert.Content>

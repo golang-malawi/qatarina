@@ -52,7 +52,7 @@ import (
 //	@Failure		400	{object}	problemdetail.ProblemDetail
 //	@Failure		500	{object}	problemdetail.ProblemDetail
 //	@Router			/v1/test-cases [get]
-func ListTestCases(testCasesService services.TestCaseService, logger logging.Logger) fiber.Handler {
+func ListTestCases(testCasesService services.TestCaseService, accessService services.AccessService, logger logging.Logger) fiber.Handler {
 	return func(c *fiber.Ctx) error {
 		page, err := strconv.Atoi(c.Query("page", "1"))
 		if err != nil {
@@ -79,6 +79,11 @@ func ListTestCases(testCasesService services.TestCaseService, logger logging.Log
 			}
 			isDraft = &val
 		}
+		filter, err := visibleProjects(c, accessService)
+		if err != nil {
+			logger.Error(loggedmodule.ApiTestCases, "failed to load visible projects", "error", err)
+			return problemdetail.ServerErrorProblem(c, "failed to fetch test cases")
+		}
 		suggested := false
 		testCases, total, err := testCasesService.FindAllPaged(context.Background(), services.TestCaseQueryParams{
 			Page:      page,
@@ -90,6 +95,7 @@ func ListTestCases(testCasesService services.TestCaseService, logger logging.Log
 			IsDraft:   isDraft,
 			Suggested: &suggested,
 			Priority:  priority,
+			Projects:  &filter,
 		})
 		if err != nil {
 			logger.Error(loggedmodule.ApiTestCases, "failed to fetch test cases", "error", err)
@@ -118,7 +124,7 @@ func ListTestCases(testCasesService services.TestCaseService, logger logging.Log
 //	@Failure		400	{object}	problemdetail.ProblemDetail
 //	@Failure		500	{object}	problemdetail.ProblemDetail
 //	@Router			/v1/test-cases/query [get]
-func SearchTestCases(testCaseService services.TestCaseService) fiber.Handler {
+func SearchTestCases(testCaseService services.TestCaseService, accessService services.AccessService) fiber.Handler {
 	return func(q *fiber.Ctx) error {
 		keyword := q.Query("keyword", "")
 		if keyword == "" {
@@ -131,7 +137,11 @@ func SearchTestCases(testCaseService services.TestCaseService) fiber.Handler {
 				return q.JSON([]dbsqlc.TestCase{})
 			}
 		}
-		return q.JSON(testCases)
+		filter, err := visibleProjects(q, accessService)
+		if err != nil {
+			return problemdetail.ServerErrorProblem(q, "failed to search test cases")
+		}
+		return q.JSON(onlyVisible(testCases, filter, func(tc dbsqlc.TestCase) int64 { return int64(tc.ProjectID.Int32) }))
 	}
 }
 

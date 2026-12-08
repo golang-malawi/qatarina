@@ -37,6 +37,7 @@ import {
   IconTrash,
 } from "@tabler/icons-react";
 import SelectParentModule from "@/components/form/SelectParentModule";
+import { useProjectAccess } from "@/hooks/useProjectAccess";
 
 export const Route = createFileRoute(
   "/(project)/projects/$projectId/Features/"
@@ -47,6 +48,9 @@ export const Route = createFileRoute(
 function RouteComponent() {
   const { t } = useTranslation();
   const { projectId } = Route.useParams();
+  const { can } = useProjectAccess(projectId);
+  const canManage = can("module.manage");
+  const canDelete = can("module.delete");
   const [features, setFeatures] = useState<Module[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -230,12 +234,14 @@ function RouteComponent() {
         <Heading size="lg" color="fg.heading">
           {t("features.index.title")}
         </Heading>
-        <Link
-          to="/projects/$projectId/Features/CreateFeatureModuleForm"
-          params={{ projectId }}
-        >
-          <Button colorPalette="brand">+ {t("features.index.create_button")}</Button>
-        </Link>
+        {canManage && (
+          <Link
+            to="/projects/$projectId/Features/CreateFeatureModuleForm"
+            params={{ projectId }}
+          >
+            <Button colorPalette="brand">+ {t("features.index.create_button")}</Button>
+          </Link>
+        )}
       </Flex>
 
       {loading ? (
@@ -293,6 +299,8 @@ function RouteComponent() {
                     )}
                   </Table.Cell>
                   <Table.Cell textAlign="end">
+                    {/* Editors edit and freeze; deleting takes an admin */}
+                    {canManage && (
                     <Menu.Root>
                       <Menu.Trigger asChild>
                         <IconButton
@@ -336,19 +344,22 @@ function RouteComponent() {
                                 {t("features.index.freeze_button")}
                               </Menu.Item>
                             )}
-                            <Menu.Item
-                              value="delete"
-                              color="fg.error"
-                              _hover={{ bg: "bg.error", color: "fg.error" }}
-                              onClick={() => setModuleToDelete(item)}
-                            >
-                              <IconTrash size={16} />
-                              {t("features.index.delete_button")}
-                            </Menu.Item>
+                            {canDelete && (
+                              <Menu.Item
+                                value="delete"
+                                color="fg.error"
+                                _hover={{ bg: "bg.error", color: "fg.error" }}
+                                onClick={() => setModuleToDelete(item)}
+                              >
+                                <IconTrash size={16} />
+                                {t("features.index.delete_button")}
+                              </Menu.Item>
+                            )}
                           </Menu.Content>
                         </Menu.Positioner>
                       </Portal>
                     </Menu.Root>
+                    )}
                   </Table.Cell>
                 </Table.Row>
               ))}

@@ -46,6 +46,7 @@ import { IconTrash } from "@tabler/icons-react";
 import { toaster } from "@/components/ui/toaster";
 import { findProjectTestPlansQueryOptions } from "@/data/queries/test-plans";
 import { useTranslation } from "react-i18next";
+import { useProjectAccess } from "@/hooks/useProjectAccess";
 
 type TestPlanItem = components["schemas"]["schema.TestPlanResponseItem"] & {
   start_date?: string;
@@ -62,6 +63,7 @@ export const Route = createFileRoute(
 
 function ListProjectTestPlans() {
   const { projectId } = Route.useParams();
+  const { can } = useProjectAccess(projectId);
   const { t } = useTranslation();
   const [searchTerm, setSearchTerm] = useState("");
   const deleteMutation = useDeleteTestPlanMutation();
@@ -127,12 +129,14 @@ function ListProjectTestPlans() {
           </>
         }
         actions={
-          <Link to="/projects/$projectId/test-plans/new" params={{ projectId: `${projectId}` }}>
-            <Button colorPalette="brand">
-              <IconPlus />
-              {t("test_plans.create_new")}
-            </Button>
-          </Link>
+          can("test_plan.create") ? (
+            <Link to="/projects/$projectId/test-plans/new" params={{ projectId: `${projectId}` }}>
+              <Button colorPalette="brand">
+                <IconPlus />
+                {t("test_plans.create_new")}
+              </Button>
+            </Link>
+          ) : undefined
         }
       />
 
@@ -271,7 +275,8 @@ function ListProjectTestPlans() {
                     <Separator />
 
                     <Flex wrap="wrap" gap={2}>
-                      {hasId ? (
+                      {/* Running tests takes the editor role */}
+                      {!can("test_run.execute") ? null : hasId ? (
                         <Link
                           to="/projects/$projectId/test-plans/$testPlanID"
                           params={{ projectId, testPlanID }}
@@ -308,24 +313,26 @@ function ListProjectTestPlans() {
                         </Button>
                       )}
 
-                      <ConfirmDialog
-                        trigger={
-                          <Button
-                            variant="outline"
-                            colorPalette="danger"
-                            size="sm"
-                            loading={deleteMutation.isPending}
-                            disabled={!hasId}
-                          >
-                            <IconTrash />
-                            {t("test_plans.delete")}
-                          </Button>
-                        }
-                        title={t("test_plans.delete_confirm_title")}
-                        description={t("test_plans.delete_confirm_description")}
-                        confirmLabel={t("test_plans.delete")}
-                        onConfirm={() => handleDelete(testPlanID)}
-                      />
+                      {can("test_plan.delete") && (
+                        <ConfirmDialog
+                          trigger={
+                            <Button
+                              variant="outline"
+                              colorPalette="danger"
+                              size="sm"
+                              loading={deleteMutation.isPending}
+                              disabled={!hasId}
+                            >
+                              <IconTrash />
+                              {t("test_plans.delete")}
+                            </Button>
+                          }
+                          title={t("test_plans.delete_confirm_title")}
+                          description={t("test_plans.delete_confirm_description")}
+                          confirmLabel={t("test_plans.delete")}
+                          onConfirm={() => handleDelete(testPlanID)}
+                        />
+                      )}
                     </Flex>
                   </Stack>
                 </Card.Body>
