@@ -25,6 +25,7 @@ type TestRunRequest struct {
 	// Feedback fields (optional) - for recording results at creation time
 	ActualResult   *string              `json:"actual_result,omitempty"`
 	ExpectedResult *string              `json:"expected_result,omitempty"`
+	Notes          *string              `json:"notes,omitempty"`
 	ResultState    *dbsqlc.TestRunState `json:"result_state,omitempty"` // passed, failed, or leave nil for pending
 	TestedOn       *time.Time           `json:"tested_on,omitempty"`
 }
@@ -37,6 +38,7 @@ type BulkCommitTestResults struct {
 type CommitTestRunResult struct {
 	UserID         int64     `json:"-"`
 	TestRunID      string    `json:"test_run_id" validate:"required"`
+	Notes          string    `json:"notes,omitempty"`
 	IsClosed       bool      `json:"is_closed"`
 	TestedOn       time.Time `json:"tested_on" validate:"required"`
 	ActualResult   string    `json:"actual_result" validate:"required"`
@@ -63,6 +65,7 @@ func ParseIssuesFromMarkdownList(userID int64, testDate time.Time, content strin
 
 	testRuns := make([]CommitTestRunResult, 0)
 	for _, entry := range items {
+		
 
 		entryNormalized := strings.Replace(entry, "-", "", 1)
 		entryNormalized = strings.Replace(entryNormalized, "*", "", 1)
@@ -71,6 +74,7 @@ func ParseIssuesFromMarkdownList(userID int64, testDate time.Time, content strin
 		item := CommitTestRunResult{
 			UserID:         userID,
 			TestRunID:      "",
+			Notes:          entryNormalized,
 			IsClosed:       false,
 			TestedOn:       testDate,
 			ActualResult:   entryNormalized,
@@ -98,6 +102,7 @@ type ExecuteTestRunRequest struct {
 	Result         string `json:"result" validate:"required"`
 	Status         string `json:"status" validate:"required"`
 	ExecutedBy     int64  `json:"-"`
+	Notes          string `json:"notes,omitempty"`
 	ExpectedResult string `json:"expected_result"`
 	EnvironmentID  int32  `json:"environment_id"`
 }
@@ -111,6 +116,7 @@ type TestRunResponse struct {
 	Code            string `json:"code"`
 	ResultState     string `json:"result_state"`
 	IsClosed        bool   `json:"is_closed"`
+	Notes           string `json:"notes"`
 	ActualResult    string `json:"actual_result"`
 	ExpectedResult  string `json:"expected_result"`
 	TestedOn        string `json:"tested_on"`
@@ -131,6 +137,7 @@ func NewTestRunResponseFromRow(tr dbsqlc.ListTestRunsByPlanRow) TestRunResponse 
 		Code:            tr.Code,
 		ResultState:     string(tr.ResultState),
 		IsClosed:        tr.IsClosed.Valid && tr.IsClosed.Bool,
+		Notes:           tr.Notes,
 		ActualResult:    tr.ActualResult.String,
 		ExpectedResult:  tr.ExpectedResult.String,
 		TestedOn:        tr.TestedOn.Format(time.DateTime),
@@ -152,6 +159,7 @@ func NewTestRunResponseFromEntity(tr *dbsqlc.TestRun) TestRunResponse {
 		Code:           tr.Code,
 		ResultState:    string(tr.ResultState),
 		IsClosed:       tr.IsClosed.Valid && tr.IsClosed.Bool,
+		Notes:          tr.Notes,
 		ActualResult:   tr.ActualResult.String,
 		ExpectedResult: tr.ExpectedResult.String,
 		TestedOn:       tr.TestedOn.Format(time.DateTime),
@@ -207,6 +215,7 @@ type TestRunListItem struct {
 	AssignedToID   int64  `json:"assigned_to_id"`
 	ResultState    string `json:"result_state"`
 	IsClosed       bool   `json:"is_closed"`
+	Notes          string `json:"notes"`
 	ActualResult   string `json:"actual_result"`
 	ExpectedResult string `json:"expected_result"`
 	TestedOn       string `json:"tested_on"`
@@ -220,6 +229,7 @@ type TestRunResultItem struct {
 	ID             string `json:"id"`
 	Status         string `json:"status"`
 	Result         string `json:"result"`
+	Notes          string `json:"notes"`
 	ExecutedByID   int64  `json:"executed_by_id"`
 	ExecutedByName string `json:"executed_by_name"`
 	ExecutedAt     string `json:"executed_at"`

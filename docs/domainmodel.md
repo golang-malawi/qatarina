@@ -29,3 +29,4 @@ managing it's details including assigning test cases to testers as Test Runs.
 A Test Run is an instance of a test case within some Test Plan. A Test Run represents the event where a Tester
 intends or has actually tested an existing test case on a project (again, within a Plan).
 Test Runs may be marked as `pending`, `complete` or `failed`. A Test Run is performed by one tester only.
+Test Runs contain notes to add more context about why a test passed or failed.

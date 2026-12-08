@@ -5,6 +5,7 @@ export type CommitTestRunPayload = {
   test_run_id: string;
   result_state: "passed" | "failed";
   actual_result: string;
+  notes?: string;
   expected_result?: string;
   environment_id?: number;
   tested_on: string;
@@ -74,6 +75,7 @@ export type CreateTestRunPayload = {
   script_path?: string;
   actual_result?: string;
   expected_result?: string;
+  notes?: string;
   result_state?: "passed" | "failed";
   tested_on?: string;
 };
@@ -87,6 +89,7 @@ export type TestRunResponse = {
   code: string;
   result_state: string;
   is_closed: boolean;
+  notes: string;
   actual_result: string;
   expected_result: string;
   tested_on: string;

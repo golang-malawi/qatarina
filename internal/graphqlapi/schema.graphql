@@ -120,6 +120,7 @@ type TestRun {
   "One of: pending, passed, failed, blocked."
   resultState: String!
   isClosed: Boolean!
+  notes: String!
   actualResult: String
   expectedResult: String
   ownerId: ID!

@@ -4,6 +4,7 @@
 //   status: "passed" | "failed";
 //   result: string;
 //   executed_by: number;
+//   notes?: string;
 // };
 
 // export async function executeTestCase(

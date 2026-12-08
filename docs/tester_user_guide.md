@@ -22,7 +22,8 @@ It is designed for non‑technical users.
 ## Step 3: Open a Test Case
 - Select the test case you want to work on.  
 - A window will open with fields to fill in:  
-  - **Observed Result** - What happened when you tested.
+  - **Observed Result** - What happened when you tested.  
+  - **Notes** - Any comments about the testing process.  
 
 ---
 
@@ -47,6 +48,6 @@ It is designed for non‑technical users.
 
 ## Key Points to Remember
 - Always check the project name before recording results (to avoid confusion).  
-- Record the **Observed Result** for each test run.
+- Fill in both fields: **Observed Result** and **Notes**.  
 - Use the correct button: **Passed** or **Failed**.  
 - Your role as a tester is mainly to record results — project setup, test plan creation, test run closing, and test plan completing/closing are handled by admins or leaders.  

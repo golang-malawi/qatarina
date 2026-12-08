@@ -276,6 +276,7 @@ type testRunData struct {
 	TestCaseID     uuid.UUID
 	ResultState    string
 	IsClosed       sql.NullBool
+	Notes          string
 	ActualResult   sql.NullString
 	ExpectedResult sql.NullString
 	OwnerID        int32
@@ -291,7 +292,7 @@ func testRunFromModel(tr *dbsqlc.TestRun) testRunData {
 	return testRunData{
 		ID: tr.ID, Code: tr.Code, ProjectID: tr.ProjectID, TestPlanID: tr.TestPlanID,
 		TestCaseID: tr.TestCaseID, ResultState: string(tr.ResultState), IsClosed: tr.IsClosed,
-		ActualResult: tr.ActualResult, ExpectedResult: tr.ExpectedResult,
+		Notes: tr.Notes, ActualResult: tr.ActualResult, ExpectedResult: tr.ExpectedResult,
 		OwnerID: tr.OwnerID, TestedByID: tr.TestedByID, AssignedToID: tr.AssignedToID,
 		EnvironmentID: tr.EnvironmentID, TestedOn: tr.TestedOn,
 		CreatedAt: tr.CreatedAt, UpdatedAt: tr.UpdatedAt,
@@ -302,7 +303,7 @@ func testRunFromPlanRow(tr *dbsqlc.ListTestRunsByPlanRow) testRunData {
 	return testRunData{
 		ID: tr.ID, Code: tr.Code, ProjectID: tr.ProjectID, TestPlanID: tr.TestPlanID,
 		TestCaseID: tr.TestCaseID, ResultState: string(tr.ResultState), IsClosed: tr.IsClosed,
-		ActualResult: tr.ActualResult, ExpectedResult: tr.ExpectedResult,
+		Notes: tr.Notes, ActualResult: tr.ActualResult, ExpectedResult: tr.ExpectedResult,
 		OwnerID: tr.OwnerID, TestedByID: tr.TestedByID, AssignedToID: tr.AssignedToID,
 		EnvironmentID: tr.EnvironmentID, TestedOn: tr.TestedOn,
 		CreatedAt: tr.CreatedAt, UpdatedAt: tr.UpdatedAt,
@@ -329,6 +330,7 @@ func (r *testRunResolver) TestPlanID() *graphql.ID    { return nullIntID(r.tr.Te
 func (r *testRunResolver) TestCaseID() graphql.ID     { return graphql.ID(r.tr.TestCaseID.String()) }
 func (r *testRunResolver) ResultState() string        { return r.tr.ResultState }
 func (r *testRunResolver) IsClosed() bool             { return r.tr.IsClosed.Valid && r.tr.IsClosed.Bool }
+func (r *testRunResolver) Notes() string              { return r.tr.Notes }
 func (r *testRunResolver) ActualResult() *string      { return nullStr(r.tr.ActualResult) }
 func (r *testRunResolver) ExpectedResult() *string    { return nullStr(r.tr.ExpectedResult) }
 func (r *testRunResolver) OwnerID() graphql.ID        { return intID(r.tr.OwnerID) }

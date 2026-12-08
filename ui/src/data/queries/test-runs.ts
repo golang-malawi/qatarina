@@ -5,6 +5,7 @@ export interface TestRun {
     test_case_id: string;
     result_state: string;
     assigned_to_id?: number;
+    notes?: string;
     actual_results?: string;
     expected_results?: string;
 }

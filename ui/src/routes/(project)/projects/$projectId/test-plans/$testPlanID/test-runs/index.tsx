@@ -129,9 +129,9 @@ function TestPlanTestRunsPage() {
         run.id,
         run.code,
         run.test_case_title,
+        run.actual_result,
         run.executed_by,
         run.result_state,
-        run.actual_result,
       ]
         .filter(Boolean)
         .join(" ")

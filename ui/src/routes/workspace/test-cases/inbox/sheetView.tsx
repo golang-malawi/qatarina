@@ -98,7 +98,7 @@ const isLocked = (tc: AssignedTestCase) =>
   Boolean(tc.is_draft || tc.is_closed || tc.is_test_plan_closed);
 
 // A row is a test case in a test plan, the same test case can show once per plan,
-// so typed results, statuses and attachments are kept per row
+// so typed statuses, results and attachments are kept per row
 const rowKey = (tc: AssignedTestCase) => `${tc.test_plan_id ?? 0}:${tc.id ?? ""}`;
 
 // Tickable markdown checklist whose ticks are shared with the inbox test case view
@@ -164,8 +164,8 @@ export function SheetView({
   const [sheetStatuses, setSheetStatuses] = useState<Record<string, "passed" | "failed">>({});
   const [sheetResults, setSheetResults] = useState<Record<string, string>>({});
   const [sheetAttachments, setSheetAttachments] = useState<Record<string, File[]>>({});
-  const setRowResult = (testCaseId: string, result: string) =>
-    setSheetResults((prev) => ({ ...prev, [testCaseId]: result }));
+  const setRowResult = (key: string, result: string) =>
+    setSheetResults((prev) => ({ ...prev, [key]: result }));
   const setRowAttachments = (testCaseId: string, files: File[]) =>
     setSheetAttachments((prev) => ({ ...prev, [testCaseId]: files }));
   const [selectedTestCaseForDetails, setSelectedTestCaseForDetails] =
@@ -326,10 +326,10 @@ export function SheetView({
       tc: components["schemas"]["schema.AssignedTestCase"];
       status: "passed" | "failed";
     }) => {
-      const resText = sheetResults[rowKey(tc)] ?? "";
+      const resultText = sheetResults[rowKey(tc)] ?? "";
 
       if (!tc.id) throw new Error("Test case ID is missing.");
-      if (!resText.trim()) throw new Error("Observed behaviour (result) is required.");
+      if (!resultText.trim()) throw new Error("Observed behaviour (result) is required.");
       if (isLocked(tc)) throw new Error("Draft and closed test cases, and test cases of closed test plans, can't be recorded.");
       if (!currentUser?.user_id) throw new Error("User ID is missing.");
       if (!tc.project_id || !tc.test_plan_id) {
@@ -350,7 +350,7 @@ export function SheetView({
       const response = await executeTestRun(run.id, {
         test_run_id: run.id,
         result_state: status,
-        actual_result: resText,
+        actual_result: resultText,
         // snapshot of the description with the steps the tester ticked, as the inbox view does
         expected_result: tc.description
           ? applyChecklistState(
@@ -493,7 +493,7 @@ export function SheetView({
               <Table.ColumnHeader width="10%">{t("test_cases.column.environment", "Environment")}</Table.ColumnHeader>
               <Table.ColumnHeader width="8%">{t("test_cases.column.last_result", "Last Result")}</Table.ColumnHeader>
               <Table.ColumnHeader width="9%">{t("test_cases.column.status", "Status")}</Table.ColumnHeader>
-              <Table.ColumnHeader width="16%">{t("test_cases.column.result", "Result")}</Table.ColumnHeader>
+              <Table.ColumnHeader width="16%">{t("test_cases.column.result_and_attachments", "Result / Attachments")}</Table.ColumnHeader>
               <Table.ColumnHeader width="8%" textAlign="center">{t("test_cases.column.actions", "Actions")}</Table.ColumnHeader>
             </Table.Row>
             {/* Per-column filters */}
@@ -573,7 +573,7 @@ export function SheetView({
                   ))}
                 </select>
               </Table.ColumnHeader>
-              {/* Status, Comments and Action are inputs, not data, so they are not filterable */}
+              {/* Status, Result / Attachments and Action are inputs, not data, so they are not filterable */}
               <Table.ColumnHeader colSpan={3} />
             </Table.Row>
           </Table.Header>
@@ -1012,7 +1012,7 @@ const TestCaseRow = React.forwardRef<HTMLTableRowElement, TestCaseRowProps>(
             aria-label="Observed behaviour (result)"
             aria-required="true"
             value={resultText}
-            onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => onResultChange(e.target.value)}
+            onChange={(e) => onResultChange(e.target.value)}
             disabled={locked}
             rows={2}
             minH="42px"

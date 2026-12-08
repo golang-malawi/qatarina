@@ -78,6 +78,7 @@ type TestCaseResponse struct {
 	Status           string   `json:"status,omitempty"`
 	Result           string   `json:"result,omitempty"`
 	ExecutedBy       int64    `json:"executed_by,omitempty"`
+	Notes            string   `json:"notes,omitempty"`
 	Suggested        bool     `json:"suggested"`
 	Runner           string   `json:"runner"`
 	ScriptPath       string   `json:"script_path,omitempty"`
@@ -328,5 +329,6 @@ type FailedTestCase struct {
 	TestedByID      int64  `json:"tested_by_id"`
 	TestedBy        string `json:"tested_by"`
 	ActualResult    string `json:"actual_result"`
+	Notes           string `json:"notes"`
 	FailedAt        string `json:"failed_at"`
 }
