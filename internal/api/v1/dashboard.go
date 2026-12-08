@@ -20,9 +20,14 @@ import (
 //		@Failure		400			{object}	problemdetail.ProblemDetail
 //		@Failure		500			{object}	problemdetail.ProblemDetail
 //		@Router			/v1/dashboard/summary [get]
-func DashboardSummary(dashboardService services.DashboardService, logger logging.Logger) fiber.Handler {
+func DashboardSummary(dashboardService services.DashboardService, accessService services.AccessService, logger logging.Logger) fiber.Handler {
 	return func(ctx *fiber.Ctx) error {
-		summary, err := dashboardService.GetDashboardSummary(ctx.Context())
+		filter, err := visibleProjects(ctx, accessService)
+		if err != nil {
+			logger.Error(loggedmodule.ApiDashboard, "failed to load visible projects", "error", err)
+			return problemdetail.ServerErrorProblem(ctx, "failed to retrieve the dashboard")
+		}
+		summary, err := dashboardService.GetDashboardSummary(ctx.Context(), filter)
 		if err != nil {
 			logger.Error(loggedmodule.ApiDashboard, "failed to retrieve dashboard", "error", err)
 			return problemdetail.ServerErrorProblem(ctx, "failed to retrieve the dashboard")

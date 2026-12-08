@@ -9,9 +9,11 @@ import {
   FiInbox,
   FiSettings,
   FiUsers,
+  FiUserCheck,
 } from "react-icons/fi";
 import { MdInsights } from "react-icons/md";
 import { useProjectQuery } from "@/services/ProjectService";
+import { useProjectAccess } from "@/hooks/useProjectAccess";
 import { AppShell } from "@/components/app-shell";
 import { requireAuth } from "@/lib/auth/require-auth";
 import { setLastProjectId } from "@/lib/last-project";
@@ -23,7 +25,7 @@ export const Route = createFileRoute("/(project)/projects/$projectId")({
   component: RouteComponent,
 });
 
-const createProjectNavItems = (projectId: string, t: any): NavItem[] => {
+const createProjectNavItems = (projectId: string, t: any, showSettings: boolean): NavItem[] => {
   return [
     { path: `/projects/${projectId}`, name: t("projects.nav.overview"), icon: FiHome },
     {
@@ -57,10 +59,20 @@ const createProjectNavItems = (projectId: string, t: any): NavItem[] => {
       icon: MdInsights,
     },
     {
-      path: `/projects/${projectId}/settings`,
-      name: t("projects.nav.settings"),
-      icon: FiSettings,
+      path: `/projects/${projectId}/access`,
+      name: t("projects.nav.access"),
+      icon: FiUserCheck,
     },
+    // Settings are shown to roles that can change some of them
+    ...(showSettings
+      ? [
+          {
+            path: `/projects/${projectId}/settings`,
+            name: t("projects.nav.settings"),
+            icon: FiSettings,
+          },
+        ]
+      : []),
   ];
 };
 
@@ -68,6 +80,7 @@ function RouteComponent() {
   const { t } = useTranslation();
   const { projectId } = Route.useParams();
   const { data: project, isLoading, error } = useProjectQuery(projectId!);
+  const access = useProjectAccess(projectId!);
 
   useEffect(() => {
     if (projectId) {
@@ -89,12 +102,27 @@ function RouteComponent() {
 
   return (
     <AppShell
-      sidebarItems={createProjectNavItems(projectId, t)}
+      sidebarItems={createProjectNavItems(
+        projectId,
+        t,
+        access.can("project.update") || access.can("project.manage_access") || access.can("project.transfer"),
+      )}
       sidebarHeader={
         <Flex direction="column" gap="1">
           <Text fontSize="sm" fontWeight="semibold" color="fg.heading">
             {project?.title}
           </Text>
+          {!access.isLoading && (
+            <Text fontSize="xs" color="fg.muted">
+              {access.orgRole
+                ? t("access.sidebar.org_role", { org: access.orgName, role: access.orgRole })
+                : access.collaboratorRole
+                  ? t("access.sidebar.collaborator_role", { role: access.collaboratorRole })
+                  : access.isSuperAdmin
+                    ? t("access.sidebar.super_admin")
+                    : t("access.sidebar.read_only")}
+            </Text>
+          )}
         </Flex>
       }
     />

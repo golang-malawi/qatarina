@@ -9,6 +9,7 @@ import (
 	"github.com/gofiber/fiber/v2"
 	"github.com/golang-malawi/qatarina/internal/api/authutil"
 	"github.com/golang-malawi/qatarina/internal/common"
+	"github.com/golang-malawi/qatarina/internal/database/dbsqlc"
 	"github.com/golang-malawi/qatarina/internal/logging"
 	"github.com/golang-malawi/qatarina/internal/logging/loggedmodule"
 	"github.com/golang-malawi/qatarina/internal/schema"
@@ -101,13 +102,19 @@ func GetOnePage(pageService services.PageService, logger logging.Logger) fiber.H
 //	@Failure		400			{object}	problemdetail.ProblemDetail
 //	@Failure		500			{object}	problemdetail.ProblemDetail
 //	@Router			/v1/pages [get]
-func GetAllPages(pagesService services.PageService, logger logging.Logger) fiber.Handler {
+func GetAllPages(pagesService services.PageService, accessService services.AccessService, logger logging.Logger) fiber.Handler {
 	return func(ctx *fiber.Ctx) error {
 		pages, err := pagesService.GetAllPages(ctx.Context())
 		if err != nil {
 			logger.Error(loggedmodule.ApiPages, "failed to get all pages", "error", err)
 			return problemdetail.ServerErrorProblem(ctx, "failled to process request")
 		}
+		filter, err := visibleProjects(ctx, accessService)
+		if err != nil {
+			logger.Error(loggedmodule.ApiPages, "failed to load visible projects", "error", err)
+			return problemdetail.ServerErrorProblem(ctx, "failed to process request")
+		}
+		pages = onlyVisible(pages, filter, func(p dbsqlc.Page) int64 { return int64(p.ProjectID) })
 		return ctx.JSON(fiber.Map{
 			"pages": pages,
 		})
