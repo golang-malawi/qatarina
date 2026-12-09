@@ -624,7 +624,15 @@ RETURNING current_val;
 
 -- name: InitTestCaseSequence :exec
 INSERT INTO test_case_sequences (project_id, prefix, current_val, last_generated_at)
-VALUES ($1, $2, 0, now())
+SELECT $1, $2,
+       COALESCE(MAX(CASE WHEN suffix ~ '^[0-9]+$' THEN suffix::integer END), 0),
+       now()
+FROM (
+    SELECT SUBSTRING(UPPER(code) FROM LENGTH(UPPER($2)) + 1) AS suffix
+    FROM test_cases
+    WHERE project_id = $1
+      AND LEFT(UPPER(code), LENGTH(UPPER($2))) = UPPER($2)
+) existing_codes
 ON CONFLICT (project_id, prefix) DO NOTHING;
 
 -- name: UpdateTestCase :exec
