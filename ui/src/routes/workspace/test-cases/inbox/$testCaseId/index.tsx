@@ -328,16 +328,22 @@ function InboxTestCaseView() {
           <Heading size="lg" color="fg.heading">
             {tc.title}
           </Heading>
-          {tc.is_test_plan_closed && (
-            <Button
-              size="sm"
-              variant="solid"
-              colorPalette="brand"
-              onClick={() => navigate({ to: `/projects/${tc.project_id}/test-plans/${tc.test_plan_id}/` })}
-            >
-              Go to Test Plan
-            </Button>
-          )}
+          <Menu.Root>
+            <Menu.Trigger asChild>
+              <Button size="sm" variant="outline" colorPalette="brand">
+                <IconChevronDown />
+                Actions
+              </Button>
+            </Menu.Trigger>
+            <Menu.Content bg="bg.surface" border="sm" borderColor="border.subtle">
+              <Menu.Item
+                value="test-plan"
+                onClick={() => navigate({ to: `/projects/${tc.project_id}/test-plans/${tc.test_plan_id}/` })}
+              >
+                Go to Test Plan
+              </Menu.Item>
+            </Menu.Content>
+          </Menu.Root>
         </Flex>
         <Badge colorScheme="gray" ml={2}>
           {tc.is_test_plan_closed ? "Test plan closed" : "Closed"}
@@ -376,28 +382,33 @@ function InboxTestCaseView() {
         <Heading size="lg" color="fg.heading">
           {tc.title}
         </Heading>
-        <Button size="sm" variant="solid" colorPalette="brand" onClick={() => navigate({ to: `/projects/${tc.project_id}/test-plans/${tc.test_plan_id}/` })}>Go to Test Plan</Button>
+        <Menu.Root>
+          <Menu.Trigger asChild>
+            <Button size="sm" variant="outline" colorPalette="brand">
+              <IconChevronDown />
+              Actions
+            </Button>
+          </Menu.Trigger>
+          <Menu.Content bg="bg.surface" border="sm" borderColor="border.subtle">
+            <Menu.Item
+              value="test-plan"
+              onClick={() => navigate({ to: `/projects/${tc.project_id}/test-plans/${tc.test_plan_id}/` })}
+            >
+              Go to Test Plan
+            </Menu.Item>
+            <Menu.Item value="" onClick={() => navigate({ to: `/projects/${tc.project_id}/test-cases/${testCaseId}/` })}>
+              View
+            </Menu.Item>
+            <Menu.Item
+              value="toggle-draft"
+              disabled={toggleDraftMutation.isPending}
+              onClick={() => toggleDraftMutation.mutate()}
+            >
+              {isDraft ? "Unmark as Draft" : "Mark as Draft"}
+            </Menu.Item>
+          </Menu.Content>
+        </Menu.Root>
       </Flex>
-      <Menu.Root>
-        <Menu.Trigger asChild>
-          <Button size="sm" variant="outline" colorPalette="brand">
-            <IconChevronDown />
-            Actions
-          </Button>
-        </Menu.Trigger>
-        <Menu.Content bg="bg.surface" border="sm" borderColor="border.subtle">
-          <Menu.Item value="" onClick={() => navigate({ to: `/projects/${tc.project_id}/test-cases/${testCaseId}/` })}>
-            View
-          </Menu.Item>
-          <Menu.Item
-            value="toggle-draft"
-            disabled={toggleDraftMutation.isPending}
-            onClick={() => toggleDraftMutation.mutate()}
-          >
-            {isDraft ? "Unmark as Draft" : "Mark as Draft"}
-          </Menu.Item>
-        </Menu.Content>
-      </Menu.Root>
 
       <Container my="4">
         <Text color="fg.muted">
