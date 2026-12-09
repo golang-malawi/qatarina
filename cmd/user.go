@@ -48,11 +48,23 @@ var newUserCmd = &cobra.Command{
 		}
 
 		service := services.NewUserService(dbsqlc.New(qatarinaConfig.OpenDB()), logging.NewFromConfig(&qatarinaConfig.Logging), qatarinaConfig.SMTP)
-		_, err := service.Create(context.Background(), user)
+		superAdmin, err := cmd.Flags().GetBool("super-admin")
+		if err != nil {
+			return fmt.Errorf("failed to read super-admin option: %w", err)
+		}
+		if superAdmin {
+			_, err = service.CreateSuperAdmin(context.Background(), user)
+		} else {
+			_, err = service.Create(context.Background(), user)
+		}
 		if err != nil {
 			return fmt.Errorf("failed to create user got %v", err)
 		}
-		fmt.Println("created user with email", user.Email)
+		if superAdmin {
+			fmt.Println("created super admin with email", user.Email)
+		} else {
+			fmt.Println("created user with email", user.Email)
+		}
 		return nil
 	},
 }
