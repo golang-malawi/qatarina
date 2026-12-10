@@ -26,6 +26,14 @@ export const Route = createFileRoute("/workspace/test-cases/inbox")({
 
 // Remember List/Grid per browser so people come back to the view they chose
 const VIEW_STORAGE_KEY = "qatarina.inbox-view";
+const SPLIT_WIDTH_STORAGE_KEY = "qatarina.inbox-split-width";
+
+// Matches prior responsive sizes: md = sm (24rem / 384px), lg = md (28rem / 448px)
+const LG_BREAKPOINT_PX = 1024;
+const DEFAULT_MD_WIDTH = 384;
+const DEFAULT_LG_WIDTH = 448;
+const MIN_LEFT_WIDTH = 260;
+const MIN_RIGHT_WIDTH = 360;
 
 function readStoredView(): InboxView {
   try {
@@ -35,10 +43,27 @@ function readStoredView(): InboxView {
   }
 }
 
+function getResponsiveDefaultLeftWidth(): number {
+  if (typeof window === "undefined") return DEFAULT_LG_WIDTH;
+  return window.innerWidth >= LG_BREAKPOINT_PX ? DEFAULT_LG_WIDTH : DEFAULT_MD_WIDTH;
+}
+
+function readStoredLeftWidth(): number | null {
+  try {
+    const raw = localStorage.getItem(SPLIT_WIDTH_STORAGE_KEY);
+    if (raw === null) return null;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) && parsed >= MIN_LEFT_WIDTH ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
 function TestCasePageInbox() {
   // The content pane scrolls on its own, so the router's scroll reset doesn't reach it.
   // Jump back to the top whenever a different test case opens (list click, Next/Previous, after recording).
   const contentPaneRef = useRef<HTMLDivElement | null>(null);
+  const splitContainerRef = useRef<HTMLDivElement | null>(null);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   useEffect(() => {
     contentPaneRef.current?.scrollTo({ top: 0 });
@@ -60,6 +85,77 @@ function TestCasePageInbox() {
       // Ignore storage errors (e.g. private mode)
     }
   };
+
+  // null means "use the default responsive width" until the user explicitly resizes
+  const [customLeftWidth, setCustomLeftWidth] = useState<number | null>(readStoredLeftWidth);
+  const [isDragging, setIsDragging] = useState(false);
+
+  const clampLeftWidth = useCallback((desiredWidth: number) => {
+    const containerWidth = splitContainerRef.current?.getBoundingClientRect().width;
+    const maxLeftWidth = containerWidth
+      ? Math.max(MIN_LEFT_WIDTH, containerWidth - MIN_RIGHT_WIDTH)
+      : 640;
+    return Math.min(Math.max(desiredWidth, MIN_LEFT_WIDTH), maxLeftWidth);
+  }, []);
+
+  const persistLeftWidth = useCallback((width: number | null) => {
+    try {
+      if (width === null) {
+        localStorage.removeItem(SPLIT_WIDTH_STORAGE_KEY);
+      } else {
+        localStorage.setItem(SPLIT_WIDTH_STORAGE_KEY, String(Math.round(width)));
+      }
+    } catch {
+      // Ignore storage errors (e.g. private mode)
+    }
+  }, []);
+
+  const activeLeftWidth = customLeftWidth ?? getResponsiveDefaultLeftWidth();
+
+  const handleDividerPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 && e.pointerType === "mouse") return;
+    e.preventDefault();
+    setIsDragging(true);
+
+    const startX = e.clientX;
+    const currentWidth =
+      splitContainerRef.current?.querySelector<HTMLElement>("[data-inbox-left-panel]")
+        ?.getBoundingClientRect().width ?? activeLeftWidth;
+    let latestWidth = clampLeftWidth(currentWidth);
+    setCustomLeftWidth(latestWidth);
+
+    const prevUserSelect = document.body.style.userSelect;
+    const prevCursor = document.body.style.cursor;
+    document.body.style.userSelect = "none";
+    document.body.style.cursor = "col-resize";
+
+    const onPointerMove = (moveEvent: PointerEvent) => {
+      const delta = moveEvent.clientX - startX;
+      latestWidth = clampLeftWidth(currentWidth + delta);
+      setCustomLeftWidth(latestWidth);
+    };
+
+    const onPointerUp = () => {
+      setIsDragging(false);
+      document.body.style.userSelect = prevUserSelect;
+      document.body.style.cursor = prevCursor;
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerUp);
+      persistLeftWidth(latestWidth);
+    };
+
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", onPointerUp);
+  };
+
+  useEffect(() => {
+    if (customLeftWidth === null) return;
+    const onResize = () => {
+      setCustomLeftWidth((prev) => (prev === null ? null : clampLeftWidth(prev)));
+    };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, [customLeftWidth, clampLeftWidth]);
 
   const { data: unseenCount = 0 } = useQuery(findInboxUnseenCountQueryOptions);
   const { data: filterOptions, isPlaceholderData: isStaleFilterOptions } = useQuery({
@@ -112,6 +208,11 @@ function TestCasePageInbox() {
   // The suggest form opens in the right-hand pane, which only the list layout has
   const isGrid = view === "grid" && !pathname.endsWith("/inbox/suggest");
 
+  const leftPanelWidthProp =
+    customLeftWidth !== null
+      ? { base: "full", md: `${customLeftWidth}px` }
+      : { base: "full", md: "sm", lg: "md" };
+
   return (
     <Flex
       direction="column"
@@ -140,11 +241,12 @@ function TestCasePageInbox() {
           <SheetView projectMap={projectMap} environmentMap={environmentMap} filters={filters} />
         </Box>
       ) : (
-        <Flex flex="1" minH={0} direction={{ base: "column", md: "row" }}>
+        <Flex ref={splitContainerRef} flex="1" minH={0} direction={{ base: "column", md: "row" }}>
           <Box
-            w={{ base: "full", md: "sm", lg: "md" }}
+            data-inbox-left-panel=""
+            w={leftPanelWidthProp}
+            minW={{ md: `${MIN_LEFT_WIDTH}px` }}
             flexShrink={0}
-            borderRight={{ md: "sm" }}
             borderBottom={{ base: "sm", md: "none" }}
             borderColor="border.subtle"
             bg="bg.surface"
@@ -154,7 +256,57 @@ function TestCasePageInbox() {
             <InboxList filters={filters} onClearFilters={clearFilters} />
           </Box>
 
-          <Box ref={contentPaneRef} flex="1" minW={0} p={{ base: 4, md: 6 }} bg="bg.canvas" overflowY="auto">
+          <Box
+            display={{ base: "none", md: "flex" }}
+            alignItems="center"
+            justifyContent="center"
+            w="6px"
+            mx="-2.5px"
+            zIndex={2}
+            cursor="col-resize"
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Resize inbox panels"
+            aria-valuenow={Math.round(activeLeftWidth)}
+            aria-valuemin={MIN_LEFT_WIDTH}
+            tabIndex={0}
+            onPointerDown={handleDividerPointerDown}
+            onDoubleClick={() => {
+              setCustomLeftWidth(null);
+              persistLeftWidth(null);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+                e.preventDefault();
+                const step = e.key === "ArrowLeft" ? -16 : 16;
+                const next = clampLeftWidth(activeLeftWidth + step);
+                setCustomLeftWidth(next);
+                persistLeftWidth(next);
+              }
+            }}
+            _hover={{ "& > div": { bg: "brand.solid", w: "2px" } }}
+            _focusVisible={{
+              outline: "2px solid",
+              outlineColor: "brand.focusRing",
+              "& > div": { bg: "brand.solid" },
+            }}
+          >
+            <Box
+              h="full"
+              w={isDragging ? "2px" : "1px"}
+              bg={isDragging ? "brand.solid" : "border.subtle"}
+              transition="background-color 0.15s, width 0.15s"
+            />
+          </Box>
+
+          <Box
+            ref={contentPaneRef}
+            flex="1"
+            minW={{ md: `${MIN_RIGHT_WIDTH}px` }}
+            p={{ base: 4, md: 6 }}
+            bg="bg.canvas"
+            overflowY="auto"
+          >
             <InboxFiltersContext.Provider value={filters}>
               <Outlet />
             </InboxFiltersContext.Provider>
