@@ -15,6 +15,18 @@ import (
 	"github.com/google/uuid"
 )
 
+// inboxChoice returns raw (lower-cased) if it is one of allowed, otherwise "" so an
+// unknown value means no filter
+func inboxChoice(raw string, allowed ...string) string {
+	raw = strings.ToLower(strings.TrimSpace(raw))
+	for _, a := range allowed {
+		if raw == a {
+			return raw
+		}
+	}
+	return ""
+}
+
 // parseInboxFilters reads the inbox filter query parameters shared by the inbox list
 // and Previous/Next navigation, so both follow the same list
 func parseInboxFilters(ctx *fiber.Ctx) *schema.InboxFilterParams {
@@ -37,6 +49,8 @@ func parseInboxFilters(ctx *fiber.Ctx) *schema.InboxFilterParams {
 		TestPlanID:    int64(ctx.QueryInt("testPlanFilter", 0)),
 		Module:        strings.TrimSpace(ctx.Query("module", "")),
 		Search:        strings.TrimSpace(ctx.Query("search", "")),
+		ViewState:     inboxChoice(ctx.Query("viewState", ""), "unread", "read"),
+		RunState:      inboxChoice(ctx.Query("runState", ""), "run", "not_run"),
 	}
 }
 
@@ -82,6 +96,8 @@ func limitInboxToVisible(ctx *fiber.Ctx, accessService services.AccessService, p
 //	@Param          testPlanFilter  query   int     false   "Test Plan ID to filter by"
 //	@Param          module          query   string  false   "Feature or module name to filter by"
 //	@Param          search          query   string  false   "Search title, code or feature/module"
+//	@Param          viewState       query   string  false   "Filter by viewed state: unread or read"
+//	@Param          runState        query   string  false   "Filter by whether the user has recorded a result: run or not_run"
 //	@Success        200         {object}    schema.AssignedTestCaseListResponse
 //	@Failure        400         {object}    problemdetail.ProblemDetail
 //	@Failure        500         {object}    problemdetail.ProblemDetail
@@ -229,6 +245,8 @@ func GetAssignedTestCase(testCasesService services.TestCaseService, logger loggi
 //	@Param          testPlanFilter  query   int     false   "Test Plan ID to filter by"
 //	@Param          module          query   string  false   "Feature or module name to filter by"
 //	@Param          search          query   string  false   "Search title, code or feature/module"
+//	@Param          viewState       query   string  false   "Filter by viewed state: unread or read"
+//	@Param          runState        query   string  false   "Filter by whether the user has recorded a result: run or not_run"
 //	@Success        200         {object}    schema.InboxNavigationResponse
 //	@Failure        400         {object}    problemdetail.ProblemDetail
 //	@Failure        404         {object}    problemdetail.ProblemDetail
