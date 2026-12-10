@@ -10,6 +10,8 @@ type InboxFilterParams struct {
 	TestPlanID    int64   `json:"test_plan_id"`   // 0 means any test plan
 	Module        string  `json:"module"`         // Feature or module name; empty means any
 	Search        string  `json:"search"`         // Matches title, code or feature/module
+	ViewState     string  `json:"view_state"`     // "unread", "read"; empty means any
+	RunState      string  `json:"run_state"`      // "run", "not_run"; empty means any
 }
 
 // InboxFilterOption is one selectable value in an inbox filter dropdown
