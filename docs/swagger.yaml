@@ -1,6 +1,16 @@
 components:
   schemas:
     dbsqlc.TestKind:
+      enum:
+      - general
+      - adhoc
+      - triage
+      - integration
+      - user_acceptance
+      - regression
+      - security
+      - user_interface
+      - scenario
       type: string
       x-enum-varnames:
       - TestKindGeneral
@@ -13,7 +23,11 @@ components:
       - TestKindUserInterface
       - TestKindScenario
     dbsqlc.TestRunState:
-      description: passed, failed, or leave nil for pending
+      enum:
+      - pending
+      - passed
+      - failed
+      - blocked
       type: string
       x-enum-varnames:
       - TestRunStatePending
@@ -439,13 +453,8 @@ components:
         notes:
           type: string
         result_state:
+          $ref: '#/components/schemas/dbsqlc.TestRunState'
           description: State is the result of the test run
-          type: string
-          x-enum-varnames:
-          - TestRunStatePending
-          - TestRunStatePassed
-          - TestRunStateFailed
-          - TestRunStateBlocked
         test_run_id:
           type: string
         tested_on:
@@ -1890,6 +1899,7 @@ components:
           type: integer
         result_state:
           $ref: '#/components/schemas/dbsqlc.TestRunState'
+          description: passed, failed, or leave nil for pending
         runner:
           description: '"basi", "playwright", "cypress", "browseruse"'
           type: string
@@ -2363,6 +2373,8 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/schema.ChangePasswordRequest'
+              description: Password change request
+              summary: request
         description: Password change request
         required: true
       responses:
@@ -2397,6 +2409,8 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/schema.LoginRequest'
+              description: Login credentials
+              summary: request
         description: Login credentials
         required: true
       responses:
@@ -2429,6 +2443,8 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/schema.RefreshTokenRequest'
+              description: Refresh token
+              summary: request
         description: Refresh token
         required: true
       responses:
@@ -2463,6 +2479,8 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/schema.ResetPasswordRequest'
+              description: Password reset request
+              summary: request
         description: Password reset request
         required: true
       responses:
@@ -2503,6 +2521,8 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/schema.SignUpRequest'
+              description: User registration details
+              summary: request
         description: User registration details
         required: true
       responses:
@@ -2676,6 +2696,16 @@ paths:
         name: search
         schema:
           type: string
+      - description: 'Filter by viewed state: unread or read'
+        in: query
+        name: viewState
+        schema:
+          type: string
+      - description: 'Filter by whether the user has recorded a result: run or not_run'
+        in: query
+        name: runState
+        schema:
+          type: string
       requestBody:
         content:
           application/json:
@@ -2801,6 +2831,16 @@ paths:
       - description: Search title, code or feature/module
         in: query
         name: search
+        schema:
+          type: string
+      - description: 'Filter by viewed state: unread or read'
+        in: query
+        name: viewState
+        schema:
+          type: string
+      - description: 'Filter by whether the user has recorded a result: run or not_run'
+        in: query
+        name: runState
         schema:
           type: string
       requestBody:
@@ -3015,6 +3055,8 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/schema.CreateProjectModuleRequest'
+              description: Module data
+              summary: request
         description: Module data
         required: true
       responses:
@@ -3136,6 +3178,8 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/schema.UpdateProjectModuleRequest'
+              description: id
+              summary: request
         description: id
         required: true
       responses:
@@ -3286,6 +3330,8 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/schema.CreateOrgRequest'
+              description: Organization data
+              summary: request
         description: Organization data
         required: true
       responses:
@@ -3385,6 +3431,8 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/schema.UpdateOrgRequest'
+              description: Organization data
+              summary: request
         description: Organization data
         required: true
       responses:
@@ -3508,6 +3556,8 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/schema.AddMemberRequest'
+              description: Member and role
+              summary: request
         description: Member and role
         required: true
       responses:
@@ -3555,6 +3605,8 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/schema.RemoveMemberRequest'
+              description: Optional reason
+              summary: request
         description: Optional reason
       responses:
         "200":
@@ -3606,6 +3658,8 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/schema.ChangeRoleRequest'
+              description: New role
+              summary: request
         description: New role
         required: true
       responses:
@@ -3704,6 +3758,8 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/schema.SaveOrgRoleRequest'
+              description: Role
+              summary: request
         description: Role
         required: true
       responses:
@@ -3796,6 +3852,8 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/schema.SaveOrgRoleRequest'
+              description: Role
+              summary: request
         description: Role
         required: true
       responses:
@@ -3865,6 +3923,8 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/schema.PageRequest'
+              description: Page data
+              summary: request
         description: Page data
         required: true
       responses:
@@ -3979,6 +4039,8 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/schema.UpdatePageRequest'
+              description: id
+              summary: request
         description: id
         required: true
       responses:
@@ -4061,6 +4123,8 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/schema.NewProjectRequest'
+              description: Project Creation data
+              summary: request
         description: Project Creation data
         required: true
       responses:
@@ -4183,6 +4247,8 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/schema.UpdateProjectRequest'
+              description: Project Update data
+              summary: request
         description: Project Update data
         required: true
       responses:
@@ -4328,6 +4394,8 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/schema.UpdateAutomatedTestingRequest'
+              description: Automated testing state
+              summary: request
         description: Automated testing state
         required: true
       responses:
@@ -4399,6 +4467,8 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/schema.AddMemberRequest'
+              description: Collaborator and role
+              summary: request
         description: Collaborator and role
         required: true
       responses:
@@ -4452,6 +4522,8 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/schema.RemoveMemberRequest'
+              description: Optional reason
+              summary: request
         description: Optional reason
       responses:
         "200":
@@ -4495,6 +4567,8 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/schema.ChangeRoleRequest'
+              description: New role
+              summary: request
         description: New role
         required: true
       responses:
@@ -4574,8 +4648,18 @@ paths:
         content:
           multipart/form-data:
             schema:
-              type: file
-        description: Document File
+              properties:
+                file:
+                  description: Document File
+                  format: binary
+                  type: string
+                name:
+                  description: Document Name
+                  type: string
+              required:
+              - file
+              type: object
+        description: Document Name
         required: true
       responses:
         "200":
@@ -4697,6 +4781,8 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/schema.EnvironmentRequest'
+              description: Environment details
+              summary: request
         description: Environment details
         required: true
       responses:
@@ -4794,6 +4880,8 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/schema.UpdateEnvironmentRequest'
+              description: Environment details
+              summary: request
         description: Environment details
         required: true
       responses:
@@ -4915,6 +5003,8 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/schema.CreateReportRequest'
+              description: Report data
+              summary: request
         description: Report data
         required: true
       responses:
@@ -4992,13 +5082,9 @@ paths:
       responses:
         "200":
           content:
-            application/json:
-              schema:
-                type: file
             application/pdf:
               schema:
-                format: binary
-                type: string
+                type: file
           description: PDF file
       summary: Download a Report file (forces browser download)
       tags:
@@ -5022,13 +5108,9 @@ paths:
       responses:
         "200":
           content:
-            application/json:
-              schema:
-                type: file
             application/pdf:
               schema:
-                format: binary
-                type: string
+                type: file
           description: PDF file
       summary: View a Report file inline in the browser
       tags:
@@ -5154,6 +5236,8 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/schema.AddProjectTestCaseTemplateRequest'
+              description: Test case template data
+              summary: request
         description: Test case template data
         required: true
       responses:
@@ -5626,6 +5710,8 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/schema.UpdateTesterRoleRequest'
+              description: New role
+              summary: request
         description: New role
         required: true
       responses:
@@ -5672,6 +5758,8 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/schema.BulkAssignTesters'
+              description: Bulk assign testers request
+              summary: request
         description: Bulk assign testers request
         required: true
       responses:
@@ -5715,6 +5803,8 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/schema.TransferProjectRequest'
+              description: New organization
+              summary: request
         description: New organization
         required: true
       responses:
@@ -5794,6 +5884,8 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/schema.UpdateProjectVisibilityRequest'
+              description: Visibility
+              summary: request
         description: Visibility
         required: true
       responses:
@@ -5821,6 +5913,8 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/schema.ImportProjectRequest'
+              description: Import Specification
+              summary: request
         description: Import Specification
         required: true
       responses:
@@ -5911,6 +6005,7 @@ paths:
           application/json:
             schema:
               additionalProperties: {}
+              title: request
               type: object
         description: Setting key and value
         required: true
@@ -6025,11 +6120,18 @@ paths:
         content:
           application/json:
             schema:
-              type: file
+              $ref: '#/components/schemas/schema.CreateTestCaseRequest'
+              description: Create Test Case data
+              summary: request
           multipart/form-data:
             schema:
-              type: file
-        description: Script file
+              properties:
+                script_file:
+                  description: Script file
+                  format: binary
+                  type: string
+              type: object
+        description: Create Test Case data
       responses:
         "200":
           content:
@@ -6069,6 +6171,8 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/schema.ExecuteTestCaseRequest'
+              description: Execution request data
+              summary: request
         description: Execution request data
         required: true
       responses:
@@ -6190,11 +6294,18 @@ paths:
         content:
           application/json:
             schema:
-              type: file
+              $ref: '#/components/schemas/schema.UpdateTestCaseRequest'
+              description: Test Case update data
+              summary: request
           multipart/form-data:
             schema:
-              type: file
-        description: Script file
+              properties:
+                script_file:
+                  description: Script file
+                  format: binary
+                  type: string
+              type: object
+        description: Test Case update data
       responses:
         "200":
           content:
@@ -6436,6 +6547,8 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/schema.CreateTestCaseRelationRequest'
+              description: Relation data
+              summary: request
         description: Relation data
         required: true
       responses:
@@ -6528,6 +6641,8 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/schema.TransferTestCaseRequest'
+              description: Transfer request data
+              summary: request
         description: Transfer request data
         required: true
       responses:
@@ -6599,6 +6714,8 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/schema.BulkCreateTestCases'
+              description: Bulk Create Test Case data
+              summary: request
         description: Bulk Create Test Case data
         required: true
       responses:
@@ -6633,6 +6750,8 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/schema.BulkDeleteTestCasesRequest'
+              description: Test cases to delete
+              summary: request
         description: Test cases to delete
         required: true
       responses:
@@ -6674,6 +6793,8 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/schema.BulkTransferTestCasesRequest'
+              description: Test cases to transfer and where to
+              summary: request
         description: Test cases to transfer and where to
         required: true
       responses:
@@ -6709,28 +6830,26 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/schema.ExportTestCasesRequest'
+              description: Export request data
+              summary: request
         description: Export request data
         required: true
       responses:
         "200":
           content:
-            application/json:
-              schema:
-                type: file
             application/octet-stream:
               schema:
-                format: binary
-                type: string
+                type: file
           description: OK
         "400":
           content:
-            application/json:
+            application/octet-stream:
               schema:
                 $ref: '#/components/schemas/problemdetail.ProblemDetail'
           description: Bad Request
         "500":
           content:
-            application/json:
+            application/octet-stream:
               schema:
                 $ref: '#/components/schemas/problemdetail.ProblemDetail'
           description: Internal Server Error
@@ -6745,8 +6864,19 @@ paths:
         content:
           multipart/form-data:
             schema:
-              type: file
-        description: Excel or CSV file
+              properties:
+                file:
+                  description: Excel or CSV file
+                  format: binary
+                  type: string
+                projectID:
+                  description: Project ID
+                  type: string
+              required:
+              - projectID
+              - file
+              type: object
+        description: Project ID
         required: true
       responses:
         "200":
@@ -6782,6 +6912,8 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/schema.ImportFromGithubRequest'
+              description: GitHub import request
+              summary: request
         description: GitHub import request
         required: true
       responses:
@@ -6849,6 +6981,8 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/schema.SelectionDraftsRequest'
+              description: Selected test cases
+              summary: request
         description: Selected test cases
         required: true
       responses:
@@ -6882,6 +7016,8 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/schema.CreateSuggestedTestCaseRequest'
+              description: Suggest Test Case data
+              summary: request
         description: Suggest Test Case data
         required: true
       responses:
@@ -6915,8 +7051,19 @@ paths:
         content:
           multipart/form-data:
             schema:
-              type: string
-        description: Runner
+              properties:
+                runner:
+                  description: Runner
+                  type: string
+                script_file:
+                  description: Script file
+                  format: binary
+                  type: string
+              required:
+              - script_file
+              - runner
+              type: object
+        description: Script file
         required: true
       responses:
         "200":
@@ -6980,6 +7127,8 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/schema.CreateTestPlan'
+              description: Create Test plan data
+              summary: request
         description: Create Test plan data
         required: true
       responses:
@@ -7096,6 +7245,8 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/schema.UpdateTestPlan'
+              description: Fields to change
+              summary: request
         description: Fields to change
         required: true
       responses:
@@ -7152,6 +7303,8 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/schema.CloseTestPlanRequest'
+              description: Close options
+              summary: request
         description: Close options
       responses:
         "200":
@@ -7240,6 +7393,8 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/schema.CreateComment'
+              description: Comment payload
+              summary: request
         description: Comment payload
         required: true
       responses:
@@ -7339,6 +7494,8 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/schema.UpdateComment'
+              description: Comment payload
+              summary: request
         description: Comment payload
         required: true
       responses:
@@ -7491,6 +7648,8 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/schema.SetCommentReaction'
+              description: Reaction payload
+              summary: request
         description: Reaction payload
         required: true
       responses:
@@ -7540,7 +7699,14 @@ paths:
         content:
           multipart/form-data:
             schema:
-              type: file
+              properties:
+                file:
+                  description: Image file
+                  format: binary
+                  type: string
+              required:
+              - file
+              type: object
         description: Image file
         required: true
       responses:
@@ -7591,34 +7757,46 @@ paths:
       responses:
         "200":
           content:
-            application/json:
-              schema:
-                type: file
             image/gif:
               schema:
-                format: binary
-                type: string
+                type: file
             image/jpeg:
               schema:
-                format: binary
-                type: string
+                type: file
             image/png:
               schema:
-                format: binary
-                type: string
+                type: file
             image/webp:
               schema:
-                type: string
+                type: file
           description: Image file
         "404":
           content:
-            application/json:
+            image/gif:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+            image/jpeg:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+            image/png:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+            image/webp:
               schema:
                 $ref: '#/components/schemas/problemdetail.ProblemDetail'
           description: Not Found
         "500":
           content:
-            application/json:
+            image/gif:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+            image/jpeg:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+            image/png:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+            image/webp:
               schema:
                 $ref: '#/components/schemas/problemdetail.ProblemDetail'
           description: Internal Server Error
@@ -7642,6 +7820,8 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/schema.ChangeEnvironmentRequest'
+              description: Environment change payload
+              summary: request
         description: Environment change payload
         required: true
       responses:
@@ -7806,6 +7986,8 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/schema.AssignTestsToPlanRequest'
+              description: testPlanID
+              summary: request
         description: testPlanID
         required: true
       responses:
@@ -7853,6 +8035,8 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/schema.UpdateTestPlanCaseUrgencyRequest'
+              description: Urgency payload
+              summary: request
         description: Urgency payload
         required: true
       responses:
@@ -8040,6 +8224,8 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/schema.TestRunRequest'
+              description: Test Run data (feedback fields optional)
+              summary: request
         description: Test Run data (feedback fields optional)
         required: true
       responses:
@@ -8118,7 +8304,14 @@ paths:
         content:
           multipart/form-data:
             schema:
-              type: file
+              properties:
+                files:
+                  description: Attachment files(multiple allowed)
+                  format: binary
+                  type: string
+              required:
+              - files
+              type: object
         description: Attachment files(multiple allowed)
         required: true
       responses:
@@ -8232,6 +8425,7 @@ paths:
         content:
           application/json:
             schema:
+              title: request
               type: object
         description: Test Run update data
         required: true
@@ -8311,6 +8505,8 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/schema.CommitTestRunResult'
+              description: Test Run update data
+              summary: request
         description: Test Run update data
         required: true
       responses:
@@ -8351,6 +8547,8 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/schema.ExecuteTestRunRequest'
+              description: Execution data
+              summary: request
         description: Execution data
         required: true
       responses:
@@ -8393,6 +8591,8 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/schema.CommitTestRunResult'
+              description: Feedback data (actual_result, result_state, notes, etc.)
+              summary: request
         description: Feedback data (actual_result, result_state, notes, etc.)
         required: true
       responses:
@@ -8601,6 +8801,8 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/schema.UpdateTesterRoleRequest'
+              description: New role
+              summary: request
         description: New role
         required: true
       responses:
@@ -8640,6 +8842,7 @@ paths:
         content:
           application/json:
             schema:
+              title: request
               type: object
         description: Invite data
         required: true
@@ -8704,6 +8907,8 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/schema.NewUserRequest'
+              description: User data
+              summary: request
         description: User data
         required: true
       responses:
@@ -8749,6 +8954,8 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/schema.DeleteUserRequest'
+              description: What happens to the projects the user owns
+              summary: request
         description: What happens to the projects the user owns
       responses:
         "200":
@@ -8842,6 +9049,8 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/schema.UpdateUserRequest'
+              description: User ID
+              summary: request
         description: User ID
         required: true
       responses:
@@ -8910,6 +9119,7 @@ paths:
         content:
           application/json:
             schema:
+              title: request
               type: object
         description: User invite data
         required: true

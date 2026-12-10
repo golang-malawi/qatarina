@@ -1153,10 +1153,18 @@ export interface paths {
                 };
                 cookie?: never;
             };
-            /** @description Document File */
+            /** @description Document Name */
             requestBody: {
                 content: {
-                    "multipart/form-data": Record<string, never>;
+                    "multipart/form-data": {
+                        /**
+                         * Format: binary
+                         * @description Document File
+                         */
+                        file: string;
+                        /** @description Document Name */
+                        name?: string;
+                    };
                 };
             };
             responses: {
@@ -3123,9 +3131,10 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        "dbsqlc.TestKind": string;
-        /** @description passed, failed, or leave nil for pending */
-        "dbsqlc.TestRunState": string;
+        /** @enum {string} */
+        "dbsqlc.TestKind": "general" | "adhoc" | "triage" | "integration" | "user_acceptance" | "regression" | "security" | "user_interface" | "scenario";
+        /** @enum {string} */
+        "dbsqlc.TestRunState": "pending" | "passed" | "failed" | "blocked";
         "problemdetail.ProblemDetail": {
             context?: unknown;
             detail?: string;
@@ -3318,7 +3327,7 @@ export interface components {
             is_closed?: boolean;
             notes?: string;
             /** @description State is the result of the test run */
-            result_state: string;
+            result_state: components["schemas"]["dbsqlc.TestRunState"];
             test_run_id: string;
             tested_on: string;
         };
@@ -3953,6 +3962,7 @@ export interface components {
             notes?: string;
             owner_id: number;
             project_id: number;
+            /** @description passed, failed, or leave nil for pending */
             result_state?: components["schemas"]["dbsqlc.TestRunState"];
             /** @description "basi", "playwright", "cypress", "browseruse" */
             runner?: string;
@@ -4396,6 +4406,10 @@ export interface operations {
                 module?: string;
                 /** @description Search title, code or feature/module */
                 search?: string;
+                /** @description Filter by viewed state: unread or read */
+                viewState?: string;
+                /** @description Filter by whether the user has recorded a result: run or not_run */
+                runState?: string;
             };
             header?: never;
             path?: never;
@@ -4510,6 +4524,10 @@ export interface operations {
                 module?: string;
                 /** @description Search title, code or feature/module */
                 search?: string;
+                /** @description Filter by viewed state: unread or read */
+                viewState?: string;
+                /** @description Filter by whether the user has recorded a result: run or not_run */
+                runState?: string;
             };
             header?: never;
             path: {
@@ -6962,8 +6980,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": Record<string, never>;
-                    "application/pdf": string;
+                    "application/pdf": Record<string, never>;
                 };
             };
         };
@@ -6988,8 +7005,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": Record<string, never>;
-                    "application/pdf": string;
+                    "application/pdf": Record<string, never>;
                 };
             };
         };
@@ -8020,11 +8036,17 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description Script file */
+        /** @description Create Test Case data */
         requestBody?: {
             content: {
-                "application/json": Record<string, never>;
-                "multipart/form-data": Record<string, never>;
+                "application/json": components["schemas"]["schema.CreateTestCaseRequest"];
+                "multipart/form-data": {
+                    /**
+                     * Format: binary
+                     * @description Script file
+                     */
+                    script_file?: string;
+                };
             };
         };
         responses: {
@@ -8167,11 +8189,17 @@ export interface operations {
             };
             cookie?: never;
         };
-        /** @description Script file */
+        /** @description Test Case update data */
         requestBody?: {
             content: {
-                "application/json": Record<string, never>;
-                "multipart/form-data": Record<string, never>;
+                "application/json": components["schemas"]["schema.UpdateTestCaseRequest"];
+                "multipart/form-data": {
+                    /**
+                     * Format: binary
+                     * @description Script file
+                     */
+                    script_file?: string;
+                };
             };
         };
         responses: {
@@ -8847,8 +8875,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": Record<string, never>;
-                    "application/octet-stream": string;
+                    "application/octet-stream": Record<string, never>;
                 };
             };
             /** @description Bad Request */
@@ -8857,7 +8884,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["problemdetail.ProblemDetail"];
+                    "application/octet-stream": components["schemas"]["problemdetail.ProblemDetail"];
                 };
             };
             /** @description Internal Server Error */
@@ -8866,7 +8893,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["problemdetail.ProblemDetail"];
+                    "application/octet-stream": components["schemas"]["problemdetail.ProblemDetail"];
                 };
             };
         };
@@ -8878,10 +8905,18 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description Excel or CSV file */
+        /** @description Project ID */
         requestBody: {
             content: {
-                "multipart/form-data": Record<string, never>;
+                "multipart/form-data": {
+                    /**
+                     * Format: binary
+                     * @description Excel or CSV file
+                     */
+                    file: string;
+                    /** @description Project ID */
+                    projectID: string;
+                };
             };
         };
         responses: {
@@ -9094,10 +9129,18 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description Runner */
+        /** @description Script file */
         requestBody: {
             content: {
-                "multipart/form-data": string;
+                "multipart/form-data": {
+                    /** @description Runner */
+                    runner: string;
+                    /**
+                     * Format: binary
+                     * @description Script file
+                     */
+                    script_file: string;
+                };
             };
         };
         responses: {
@@ -9819,7 +9862,13 @@ export interface operations {
         /** @description Image file */
         requestBody: {
             content: {
-                "multipart/form-data": Record<string, never>;
+                "multipart/form-data": {
+                    /**
+                     * Format: binary
+                     * @description Image file
+                     */
+                    file: string;
+                };
             };
         };
         responses: {
@@ -9881,11 +9930,10 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": Record<string, never>;
-                    "image/gif": string;
-                    "image/jpeg": string;
-                    "image/png": string;
-                    "image/webp": string;
+                    "image/gif": Record<string, never>;
+                    "image/jpeg": Record<string, never>;
+                    "image/png": Record<string, never>;
+                    "image/webp": Record<string, never>;
                 };
             };
             /** @description Not Found */
@@ -9894,7 +9942,10 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["problemdetail.ProblemDetail"];
+                    "image/gif": components["schemas"]["problemdetail.ProblemDetail"];
+                    "image/jpeg": components["schemas"]["problemdetail.ProblemDetail"];
+                    "image/png": components["schemas"]["problemdetail.ProblemDetail"];
+                    "image/webp": components["schemas"]["problemdetail.ProblemDetail"];
                 };
             };
             /** @description Internal Server Error */
@@ -9903,7 +9954,10 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["problemdetail.ProblemDetail"];
+                    "image/gif": components["schemas"]["problemdetail.ProblemDetail"];
+                    "image/jpeg": components["schemas"]["problemdetail.ProblemDetail"];
+                    "image/png": components["schemas"]["problemdetail.ProblemDetail"];
+                    "image/webp": components["schemas"]["problemdetail.ProblemDetail"];
                 };
             };
         };
@@ -10484,7 +10538,13 @@ export interface operations {
         /** @description Attachment files(multiple allowed) */
         requestBody: {
             content: {
-                "multipart/form-data": Record<string, never>;
+                "multipart/form-data": {
+                    /**
+                     * Format: binary
+                     * @description Attachment files(multiple allowed)
+                     */
+                    files: string;
+                };
             };
         };
         responses: {
