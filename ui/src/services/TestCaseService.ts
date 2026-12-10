@@ -56,6 +56,8 @@ type InboxFilterParams = {
   environmentId?: string;
   testPlanId?: string;
   module?: string;
+  viewState?: string;
+  runState?: string;
 };
 
 // Query parameters shared by the inbox list and Previous/Next navigation
@@ -67,6 +69,8 @@ function inboxFilterQuery(params?: InboxFilterParams) {
     environmentID: params?.environmentId ? Number(params.environmentId) : undefined,
     testPlanFilter: params?.testPlanId ? Number(params.testPlanId) : undefined,
     module: params?.module || undefined,
+    viewState: params?.viewState || undefined,
+    runState: params?.runState || undefined,
   };
 }
 
