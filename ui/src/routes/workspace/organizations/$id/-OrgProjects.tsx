@@ -1,6 +1,7 @@
-import { Badge, Box, Button, Flex, Table, Text } from "@chakra-ui/react";
+import { Badge, Box, Button, Flex, HStack, Icon, Table, Text } from "@chakra-ui/react";
 import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
+import { LuLock } from "react-icons/lu";
 import { useOrgProjectsQuery } from "@/services/OrgsService";
 
 /** The organization's projects the user can see. */
@@ -45,7 +46,18 @@ export function OrgProjects({ orgId, canCreate }: { orgId: string; canCreate: bo
                 </Table.Cell>
                 <Table.Cell>
                   <Badge variant="subtle" colorPalette={p.is_public ? "green" : "orange"}>
-                    {p.is_public ? t("access.visibility.public") : t("access.visibility.private")}
+                    <HStack gap={1} as="span">
+                      {!p.is_public && (
+                        <Icon
+                          as={LuLock}
+                          boxSize="3"
+                          aria-hidden="true"
+                        />
+                      )}
+                      <Text as="span">
+                        {p.is_public ? t("access.visibility.public") : t("access.visibility.private")}
+                      </Text>
+                    </HStack>
                   </Badge>
                 </Table.Cell>
                 <Table.Cell>{p.is_active ? t("organizations.projects.active") : t("organizations.projects.archived")}</Table.Cell>
