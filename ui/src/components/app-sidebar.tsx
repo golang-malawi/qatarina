@@ -22,7 +22,7 @@ import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { SiteConfig } from "@/lib/config/site";
 import React, { ReactNode, useMemo, useState } from "react";
 import { FiChevronDown, FiChevronUp, FiHome } from "react-icons/fi";
-import { LuChevronsUpDown, LuPlus, LuX } from "react-icons/lu";
+import { LuChevronsUpDown, LuLock, LuPlus, LuX } from "react-icons/lu";
 import { NavItem } from "@/lib/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { findProjectsQueryOptions } from "@/data/queries/projects";
@@ -41,6 +41,12 @@ interface NavLinkProps {
   item: NavItem;
   expanded: boolean;
   depth?: number;
+}
+
+interface SidebarProject {
+  id: number | string;
+  title: string;
+  isPublic: boolean;
 }
 
 const PLATFORM_PATHS = new Set(["/workspace/dashboard"]);
@@ -64,15 +70,17 @@ export default function AppSidebar({
   const { data: projectsData, isLoading: projectsLoading } = useQuery(
     findProjectsQueryOptions,
   );
-  const projects = projectsData?.projects ?? [];
+  const projects: SidebarProject[] = (projectsData?.projects ?? []).map((p) => ({
+    id: p.id!,
+    title: p.title!,
+    isPublic: p.is_public ?? true,
+  }));
 
   return (
     <Sidebar
       header={
         <SidebarHeader
-          projects={projects.map((p) => {
-            return { id: p.id!, title: p.title! };
-          })}
+          projects={projects}
           projectsLoading={projectsLoading}
         />
       }
@@ -87,7 +95,7 @@ const SidebarHeader = ({
   projects,
   projectsLoading,
 }: {
-  projects: Array<{ id: number | string; title: string }>;
+  projects: SidebarProject[];
   projectsLoading: boolean;
 }) => {
   const { isMobile, isCollapsed, setOpenMobile } = useSidebar();
@@ -124,7 +132,7 @@ const ContextSwitcher = ({
   projectsLoading,
 }: {
   collapsed: boolean;
-  projects: Array<{ id: number | string; title: string }>;
+  projects: SidebarProject[];
   projectsLoading: boolean;
 }) => {
   const navigate = useNavigate();
@@ -173,16 +181,27 @@ const ContextSwitcher = ({
             <Logo size="sm" />
             {!collapsed && (
               <Box flex="1" minW="0">
-                <Text
-                  fontWeight="semibold"
-                  fontSize="sm"
-                  color="fg.heading"
-                  whiteSpace="nowrap"
-                  overflow="hidden"
-                  textOverflow="ellipsis"
-                >
-                  {title}
-                </Text>
+                <HStack gap="1.5" minW="0">
+                  <Text
+                    fontWeight="semibold"
+                    fontSize="sm"
+                    color="fg.heading"
+                    whiteSpace="nowrap"
+                    overflow="hidden"
+                    textOverflow="ellipsis"
+                  >
+                    {title}
+                  </Text>
+                  {activeProject && !activeProject.isPublic && (
+                    <Icon
+                      as={LuLock}
+                      boxSize="3.5"
+                      color="fg.subtle"
+                      flexShrink={0}
+                      aria-label="Private project"
+                    />
+                  )}
+                </HStack>
                 <Text
                   fontSize="xs"
                   color="fg.subtle"
@@ -286,7 +305,7 @@ const ContextSwitcher = ({
                       key={project.id}
                       value={`project-${project.id}`}
                       onClick={() =>
-                        navigate({ 
+                        navigate({
                           to: ProjectOverviewRoute.to,
                           params: { projectId: String(project.id) }
                         })
@@ -305,6 +324,7 @@ const ContextSwitcher = ({
                             borderColor="border.subtle"
                             display="grid"
                             placeItems="center"
+                            flexShrink={0}
                           >
                             <Text
                               fontSize="xs"
@@ -314,18 +334,29 @@ const ContextSwitcher = ({
                               {initials}
                             </Text>
                           </Box>
-                          <Text
-                            fontSize="sm"
-                            fontWeight={isActive ? "semibold" : "medium"}
-                            color="fg.heading"
-                            whiteSpace="nowrap"
-                            overflow="hidden"
-                            textOverflow="ellipsis"
-                          >
-                            {project.title}
-                          </Text>
+                          <HStack gap="1.5" minW="0">
+                            <Text
+                              fontSize="sm"
+                              fontWeight={isActive ? "semibold" : "medium"}
+                              color="fg.heading"
+                              whiteSpace="nowrap"
+                              overflow="hidden"
+                              textOverflow="ellipsis"
+                            >
+                              {project.title}
+                            </Text>
+                            {!project.isPublic && (
+                              <Icon
+                                as={LuLock}
+                                boxSize="3.5"
+                                color="fg.subtle"
+                                flexShrink={0}
+                                aria-label="Private project"
+                              />
+                            )}
+                          </HStack>
                         </HStack>
-                        <Text fontSize="xs" color="fg.subtle">
+                        <Text fontSize="xs" color="fg.subtle" flexShrink={0}>
                           #{index + 1}
                         </Text>
                       </HStack>
