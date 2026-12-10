@@ -385,6 +385,22 @@ WHERE pc.assigned_to_id = sqlc.arg(user_id)
     OR tc.code ILIKE '%' || sqlc.arg(search)::text || '%'
     OR tc.feature_or_module ILIKE '%' || sqlc.arg(search)::text || '%'
   )
+  AND (sqlc.arg(view_state)::text = ''
+       OR (sqlc.arg(view_state)::text = 'unread' AND pc.viewed_at IS NULL)
+       OR (sqlc.arg(view_state)::text = 'read'   AND pc.viewed_at IS NOT NULL))
+  AND (sqlc.arg(run_state)::text = ''
+       OR (sqlc.arg(run_state)::text = 'run' AND EXISTS (
+             SELECT 1 FROM test_runs tr
+             WHERE tr.test_case_id = pc.test_case_id
+               AND tr.test_plan_id = pc.test_plan_id
+               AND tr.tested_by_id = pc.assigned_to_id
+               AND tr.result_state IN ('passed', 'failed', 'blocked')))
+       OR (sqlc.arg(run_state)::text = 'not_run' AND NOT EXISTS (
+             SELECT 1 FROM test_runs tr
+             WHERE tr.test_case_id = pc.test_case_id
+               AND tr.test_plan_id = pc.test_plan_id
+               AND tr.tested_by_id = pc.assigned_to_id
+               AND tr.result_state IN ('passed', 'failed', 'blocked'))))
 ORDER BY pc.test_plan_id DESC, tc.created_at DESC, tc.id DESC
 LIMIT sqlc.arg(row_limit)::int OFFSET sqlc.arg(row_offset)::int;
 
@@ -504,6 +520,22 @@ WITH inbox AS (
           OR tc.code ILIKE '%' || sqlc.arg(search)::text || '%'
           OR tc.feature_or_module ILIKE '%' || sqlc.arg(search)::text || '%'
         )
+        AND (sqlc.arg(view_state)::text = ''
+             OR (sqlc.arg(view_state)::text = 'unread' AND pc.viewed_at IS NULL)
+             OR (sqlc.arg(view_state)::text = 'read'   AND pc.viewed_at IS NOT NULL))
+        AND (sqlc.arg(run_state)::text = ''
+             OR (sqlc.arg(run_state)::text = 'run' AND EXISTS (
+                   SELECT 1 FROM test_runs tr
+                   WHERE tr.test_case_id = pc.test_case_id
+                     AND tr.test_plan_id = pc.test_plan_id
+                     AND tr.tested_by_id = pc.assigned_to_id
+                     AND tr.result_state IN ('passed', 'failed', 'blocked')))
+             OR (sqlc.arg(run_state)::text = 'not_run' AND NOT EXISTS (
+                   SELECT 1 FROM test_runs tr
+                   WHERE tr.test_case_id = pc.test_case_id
+                     AND tr.test_plan_id = pc.test_plan_id
+                     AND tr.tested_by_id = pc.assigned_to_id
+                     AND tr.result_state IN ('passed', 'failed', 'blocked'))))
       )
     )
 ),
@@ -554,7 +586,23 @@ WHERE pc.assigned_to_id = sqlc.arg(user_id)
     OR tc.title ILIKE '%' || sqlc.arg(search)::text || '%'
     OR tc.code ILIKE '%' || sqlc.arg(search)::text || '%'
     OR tc.feature_or_module ILIKE '%' || sqlc.arg(search)::text || '%'
-  );
+  )
+  AND (sqlc.arg(view_state)::text = ''
+       OR (sqlc.arg(view_state)::text = 'unread' AND pc.viewed_at IS NULL)
+       OR (sqlc.arg(view_state)::text = 'read'   AND pc.viewed_at IS NOT NULL))
+  AND (sqlc.arg(run_state)::text = ''
+       OR (sqlc.arg(run_state)::text = 'run' AND EXISTS (
+             SELECT 1 FROM test_runs tr
+             WHERE tr.test_case_id = pc.test_case_id
+               AND tr.test_plan_id = pc.test_plan_id
+               AND tr.tested_by_id = pc.assigned_to_id
+               AND tr.result_state IN ('passed', 'failed', 'blocked')))
+       OR (sqlc.arg(run_state)::text = 'not_run' AND NOT EXISTS (
+             SELECT 1 FROM test_runs tr
+             WHERE tr.test_case_id = pc.test_case_id
+               AND tr.test_plan_id = pc.test_plan_id
+               AND tr.tested_by_id = pc.assigned_to_id
+               AND tr.result_state IN ('passed', 'failed', 'blocked'))));
 
 -- name: TestCaseCountUnseenByAssignedUser :one
 -- Counts the open assignments in the user's inbox they have not viewed yet
