@@ -33,7 +33,7 @@ import {
 import {
   markInboxTestCaseViewed,
   markTestCaseAsDraft,
-  unMarkTestCaseAsDraft,  
+  unMarkTestCaseAsDraft,
 } from "@/services/TestCaseService";
 import {
   createTestRun,
@@ -53,7 +53,7 @@ import {
   descriptionChecklistKey,
   preconditionsChecklistKey,
 } from "@/lib/preconditions-checklist";
-import { useAuth } from "@/hooks/isLoggedIn";   
+import { useAuth } from "@/hooks/isLoggedIn";
 
 // An inbox row is a test case in a test plan, so links carry the plan. Without it the
 // server opens the open assignment of the test case.
@@ -85,6 +85,14 @@ function TestCaseInboxItem() {
 
 type InboxNavigationData =
   components["schemas"]["schema.InboxNavigationResponse"];
+
+// Quick responses for the result box. "Works as expected" records a pass straight away,
+// the others only prefill the text so the tester adds the details.
+const QUICK_RESPONSES = [
+  { label: "Works as expected", autoSubmit: true },
+  { label: "Works partially", autoSubmit: false },
+  { label: "Unable to test", autoSubmit: false },
+] as const;
 
 // Steps through the inbox in list order (newest first), one test case at a time
 function InboxNavigation({
@@ -134,8 +142,8 @@ function InboxTestCaseView() {
   const { plan } = Route.useSearch();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const auth = useAuth();               
-  const currentUser = auth.user;        
+  const auth = useAuth();
+  const currentUser = auth.user;
 
   const { data: testCase } = useSuspenseQuery(
     findTestCaseInboxByIdQueryOptions(testCaseId, plan),
@@ -169,6 +177,7 @@ function InboxTestCaseView() {
   const [notesText, setNotesText] = useState("");
   const [attachmentFiles, setAttachmentFiles] = useState<File[]>([]);
   const attachmentInputRef = useRef<HTMLInputElement | null>(null);
+  const resultInputRef = useRef<HTMLTextAreaElement | null>(null);
 
   const checklist = useChecklistState(
     descriptionChecklistKey(currentUser?.user_id, testCaseId),
@@ -203,8 +212,16 @@ function InboxTestCaseView() {
   }, [testCaseId, tc.is_viewed]);
 
   const executeMutation = useMutation({
-    mutationFn: async ({ status }: { status: "passed" | "failed" }) => {
-      if (!resultText) throw new Error("Observed behaviour (result) is required.");
+    // `result` lets a quick response pill submit without waiting for state to update
+    mutationFn: async ({
+      status,
+      result,
+    }: {
+      status: "passed" | "failed";
+      result?: string;
+    }) => {
+      const actualResult = (result ?? resultText).trim();
+      if (!actualResult) throw new Error("Observed behaviour (result) is required.");
       if (!tc.id) throw new Error("Test case ID is missing.");
       if (!currentUser?.user_id) throw new Error("User ID is missing.");
       if (!tc.project_id || !tc.test_plan_id) {
@@ -227,7 +244,7 @@ function InboxTestCaseView() {
       const response = await executeTestRun(run.id, {
         test_run_id: run.id,
         result_state: status,
-        actual_result: resultText,
+        actual_result: actualResult,
         notes: notesText,
         // snapshot of the description with the steps the tester ticked
         expected_result: tc.description
@@ -246,7 +263,7 @@ function InboxTestCaseView() {
         }
         for (const file of attachmentFiles) {
           await uploadTestRunAttachment(resultId, file);
-  }
+        }
       }
     },
     onSuccess: () => {
@@ -319,6 +336,35 @@ function InboxTestCaseView() {
     },
   });
 
+  // Quick response pills: "Works as expected" records a pass right away, the others
+  // prefill the result box and focus it so the tester can add details.
+  const handleQuickResponse = (
+    label: (typeof QUICK_RESPONSES)[number]["label"],
+    autoSubmit: boolean,
+  ) => {
+    const typed = resultText.trim();
+    const isPillText = QUICK_RESPONSES.some(
+      (q) => typed === q.label || typed === `${q.label}:`,
+    );
+
+    if (autoSubmit) {
+      // Keep anything the tester already typed instead of dropping it
+      const result = typed && !isPillText ? `${label}: ${typed}` : label;
+      executeMutation.mutate({ status: "passed", result });
+      return;
+    }
+
+    const next = typed && !isPillText ? `${label}: ${typed}` : `${label}: `;
+    setResultText(next);
+    // Wait for the textarea to update, then put the cursor at the end
+    requestAnimationFrame(() => {
+      const el = resultInputRef.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(next.length, next.length);
+    });
+  };
+
   // A closed test plan is locked, so its test cases open read only
   if (tc.is_test_plan_closed || tc.is_closed) {
     return (
@@ -328,16 +374,22 @@ function InboxTestCaseView() {
           <Heading size="lg" color="fg.heading">
             {tc.title}
           </Heading>
-          {tc.is_test_plan_closed && (
-            <Button
-              size="sm"
-              variant="solid"
-              colorPalette="brand"
-              onClick={() => navigate({ to: `/projects/${tc.project_id}/test-plans/${tc.test_plan_id}/` })}
-            >
-              Go to Test Plan
-            </Button>
-          )}
+          <Menu.Root>
+            <Menu.Trigger asChild>
+              <Button size="sm" variant="outline" colorPalette="brand">
+                <IconChevronDown />
+                Actions
+              </Button>
+            </Menu.Trigger>
+            <Menu.Content bg="bg.surface" border="sm" borderColor="border.subtle">
+              <Menu.Item
+                value="test-plan"
+                onClick={() => navigate({ to: `/projects/${tc.project_id}/test-plans/${tc.test_plan_id}/` })}
+              >
+                Go to Test Plan
+              </Menu.Item>
+            </Menu.Content>
+          </Menu.Root>
         </Flex>
         <Badge colorScheme="gray" ml={2}>
           {tc.is_test_plan_closed ? "Test plan closed" : "Closed"}
@@ -376,28 +428,33 @@ function InboxTestCaseView() {
         <Heading size="lg" color="fg.heading">
           {tc.title}
         </Heading>
-        <Button size="sm" variant="solid" colorPalette="brand" onClick={() => navigate({ to: `/projects/${tc.project_id}/test-plans/${tc.test_plan_id}/` })}>Go to Test Plan</Button>
+        <Menu.Root>
+          <Menu.Trigger asChild>
+            <Button size="sm" variant="outline" colorPalette="brand">
+              <IconChevronDown />
+              Actions
+            </Button>
+          </Menu.Trigger>
+          <Menu.Content bg="bg.surface" border="sm" borderColor="border.subtle">
+            <Menu.Item
+              value="test-plan"
+              onClick={() => navigate({ to: `/projects/${tc.project_id}/test-plans/${tc.test_plan_id}/` })}
+            >
+              Go to Test Plan
+            </Menu.Item>
+            <Menu.Item value="" onClick={() => navigate({ to: `/projects/${tc.project_id}/test-cases/${testCaseId}/` })}>
+              View
+            </Menu.Item>
+            <Menu.Item
+              value="toggle-draft"
+              disabled={toggleDraftMutation.isPending}
+              onClick={() => toggleDraftMutation.mutate()}
+            >
+              {isDraft ? "Unmark as Draft" : "Mark as Draft"}
+            </Menu.Item>
+          </Menu.Content>
+        </Menu.Root>
       </Flex>
-      <Menu.Root>
-        <Menu.Trigger asChild>
-          <Button size="sm" variant="outline" colorPalette="brand">
-            <IconChevronDown />
-            Actions
-          </Button>
-        </Menu.Trigger>
-        <Menu.Content bg="bg.surface" border="sm" borderColor="border.subtle">
-          <Menu.Item value="" onClick={() => navigate({ to: `/projects/${tc.project_id}/test-cases/${testCaseId}/` })}>
-            View
-          </Menu.Item>
-          <Menu.Item
-            value="toggle-draft"
-            disabled={toggleDraftMutation.isPending}
-            onClick={() => toggleDraftMutation.mutate()}
-          >
-            {isDraft ? "Unmark as Draft" : "Mark as Draft"}
-          </Menu.Item>
-        </Menu.Content>
-      </Menu.Root>
 
       <Container my="4">
         <Text color="fg.muted">
@@ -455,7 +512,28 @@ function InboxTestCaseView() {
         <Heading size="lg" color="fg.heading">
           Record a Test Result on this test case
         </Heading>
+        <Flex gap={2} wrap="wrap" my={3}>
+          {QUICK_RESPONSES.map(({ label, autoSubmit }) => (
+            <Button
+              key={label}
+              size="xs"
+              variant="outline"
+              borderRadius="full"
+              colorPalette={autoSubmit ? "success" : "brand"}
+              disabled={isDraft || executeMutation.isPending}
+              onClick={() => handleQuickResponse(label, autoSubmit)}
+              title={
+                autoSubmit
+                  ? "Records a successful test right away"
+                  : "Fills in the result so you can add details"
+              }
+            >
+              {label}
+            </Button>
+          ))}
+        </Flex>
         <Textarea
+          ref={resultInputRef}
           placeholder="Observed behaviour (result)"
           value={resultText}
           onChange={(e) => setResultText(e.target.value)}

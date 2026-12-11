@@ -58,7 +58,7 @@ func TestConvertCommentToTestCase(t *testing.T) {
 		if err != nil {
 			t.Fatalf("CreateComment failed: %v", err)
 		}
-		id, err := svc.ConvertCommentToTestCase(ctx, comment.ID)
+		id, err := svc.ConvertCommentToTestCase(ctx, planID, comment.ID)
 		if err != nil {
 			t.Fatalf("ConvertCommentToTestCase failed: %v", err)
 		}
@@ -86,7 +86,31 @@ func TestConvertCommentToTestCase(t *testing.T) {
 		t.Errorf("codes %q and %q should be set and differ", first.Code, second.Code)
 	}
 
-	if _, err := svc.ConvertCommentToTestCase(ctx, uuid.NewString()); !errors.Is(err, services.ErrNotFound) {
+	if _, err := svc.ConvertCommentToTestCase(ctx, planID, uuid.NewString()); !errors.Is(err, services.ErrNotFound) {
 		t.Errorf("converting a missing comment: got %v, want ErrNotFound", err)
+	}
+
+	// A comment can only be converted through the test plan it was written on
+	otherPlan, err := svc.Create(ctx, &schema.CreateTestPlan{
+		ProjectID:      projectID,
+		Kind:           "general",
+		Description:    "other plan",
+		StartAt:        time.Now(),
+		ScheduledEndAt: time.Now().Add(24 * time.Hour),
+		AssignedToID:   userID,
+		CreatedByID:    userID,
+		UpdatedByID:    userID,
+	})
+	if err != nil {
+		t.Fatalf("creating the second test plan failed: %v", err)
+	}
+	t.Cleanup(func() { db.Exec(`DELETE FROM test_plans WHERE id = $1`, otherPlan.ID) })
+
+	comment, err := svc.CreateComment(ctx, &schema.CreateComment{TestPlanID: planID, UserID: userID, Content: "belongs to the first plan"})
+	if err != nil {
+		t.Fatalf("CreateComment failed: %v", err)
+	}
+	if _, err := svc.ConvertCommentToTestCase(ctx, otherPlan.ID, comment.ID); !errors.Is(err, services.ErrNotFound) {
+		t.Errorf("converting a comment through another plan: got %v, want ErrNotFound", err)
 	}
 }

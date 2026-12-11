@@ -6,7 +6,6 @@ import {
   Table,
   Textarea,
   Text,
-  Badge,
   Spinner,
   Input,
 } from "@chakra-ui/react";
@@ -32,18 +31,9 @@ import { IconPaperclip, IconX } from "@tabler/icons-react";
 import { toaster } from "@/components/ui/toaster";
 import { useAuth } from "@/hooks/isLoggedIn";
 import { apiClient } from "@/lib/api/query";
-import { MarkdownChecklist } from "@/components/MarkdownChecklist";
 import { TestCaseDetailsDrawer } from "@/components/TestCaseDetailsDrawer";
-import {
-  applyChecklistState,
-  readChecklistState,
-  resetChecklistState,
-  useChecklistState,
-} from "@/lib/markdown-checklist";
-import {
-  descriptionChecklistKey,
-  preconditionsChecklistKey,
-} from "@/lib/preconditions-checklist";
+import { resetChecklistState } from "@/lib/markdown-checklist";
+import { descriptionChecklistKey } from "@/lib/preconditions-checklist";
 import { useTranslation } from "react-i18next";
 import { invalidateTestPlanProgress } from "@/services/TestPlanService";
 
@@ -67,7 +57,6 @@ const lastResultKey = (testPlanId?: number, testCaseId?: string) =>
 type ColumnFilters = {
   code: string;
   title: string;
-  preconditions: string;
   project: string;
   environment: string;
   lastResult: string;
@@ -76,7 +65,6 @@ type ColumnFilters = {
 const emptyColumnFilters: ColumnFilters = {
   code: "",
   title: "",
-  preconditions: "",
   project: "",
   environment: "",
   lastResult: "",
@@ -95,30 +83,6 @@ const isLocked = (tc: AssignedTestCase) =>
 // A row is a test case in a test plan, the same test case can show once per plan,
 // so typed statuses, notes and attachments are kept per row
 const rowKey = (tc: AssignedTestCase) => `${tc.test_plan_id ?? 0}:${tc.id ?? ""}`;
-
-// Tickable markdown checklist whose ticks are shared with the inbox test case view
-function SharedChecklist({
-  storageKey,
-  markdown,
-  readOnly,
-  itemLabel,
-}: {
-  storageKey: string;
-  markdown: string;
-  readOnly?: boolean;
-  itemLabel?: string;
-}) {
-  const checklist = useChecklistState(storageKey, markdown);
-  return (
-    <MarkdownChecklist
-      markdown={markdown}
-      checked={checklist.checked}
-      onToggle={readOnly ? undefined : checklist.toggle}
-      onReset={checklist.reset}
-      itemLabel={itemLabel}
-    />
-  );
-}
 
 // Sentinel option values for rows with no environment / no run yet
 const NOT_SPECIFIED = "__none__";
@@ -256,14 +220,10 @@ export function SheetView({
   const filteredTestCases = useMemo(() => {
     const code = columnFilters.code.trim().toLowerCase();
     const title = columnFilters.title.trim().toLowerCase();
-    const preconditions = columnFilters.preconditions.trim().toLowerCase();
 
     return testCases.filter((tc) => {
       if (code && !(tc.code || `#${tc.id}`).toLowerCase().includes(code)) return false;
       if (title && !(tc.title ?? "").toLowerCase().includes(title)) return false;
-      if (preconditions && !(tc.preconditions ?? "").toLowerCase().includes(preconditions)) {
-        return false;
-      }
       if (columnFilters.project && String(tc.project_id) !== columnFilters.project) return false;
       if (columnFilters.environment) {
         const env = tc.environment_id ? String(tc.environment_id) : NOT_SPECIFIED;
@@ -345,13 +305,7 @@ export function SheetView({
         result_state: status,
         actual_result: resText,
         notes: noteText,
-        // snapshot of the description with the steps the tester ticked, as the inbox view does
-        expected_result: tc.description
-          ? applyChecklistState(
-              tc.description,
-              readChecklistState(descriptionChecklistKey(currentUser.user_id, tc.id), tc.description),
-            )
-          : tc.description,
+        expected_result: tc.description,
         environment_id: tc.environment_id,
         tested_on: new Date().toISOString(),
         is_closed: false,
@@ -479,15 +433,12 @@ export function SheetView({
             }}
           >
             <Table.Row>
-              <Table.ColumnHeader width="7%">{t("test_cases.column.code", "Code")}</Table.ColumnHeader>
-              <Table.ColumnHeader width="16%">{t("test_cases.column.title", "Title")}</Table.ColumnHeader>
-              <Table.ColumnHeader width="18%">{t("test_cases.column.preconditions", "Preconditions")}</Table.ColumnHeader>
-              <Table.ColumnHeader width="8%">{t("test_cases.column.project", "Project")}</Table.ColumnHeader>
-              <Table.ColumnHeader width="10%">{t("test_cases.column.environment", "Environment")}</Table.ColumnHeader>
-              <Table.ColumnHeader width="8%">{t("test_cases.column.last_result", "Last Result")}</Table.ColumnHeader>
-              <Table.ColumnHeader width="9%">{t("test_cases.column.status", "Status")}</Table.ColumnHeader>
-              <Table.ColumnHeader width="16%">{t("test_cases.column.comments", "Comments")}</Table.ColumnHeader>
-              <Table.ColumnHeader width="8%" textAlign="center">{t("test_cases.column.actions", "Actions")}</Table.ColumnHeader>
+              <Table.ColumnHeader width="8%">{t("test_cases.column.code", "Code")}</Table.ColumnHeader>
+              <Table.ColumnHeader width="28%">{t("test_cases.column.title", "Title")}</Table.ColumnHeader>
+              <Table.ColumnHeader width="10%">{t("test_cases.column.project", "Project")}</Table.ColumnHeader>
+              <Table.ColumnHeader width="12%">{t("test_cases.column.environment", "Environment")}</Table.ColumnHeader>
+              <Table.ColumnHeader width="9%">{t("test_cases.column.last_result", "Last Result")}</Table.ColumnHeader>
+              <Table.ColumnHeader width="33%">{t("test_cases.column.actions", "Actions")}</Table.ColumnHeader>
             </Table.Row>
             {/* Per-column filters */}
             <Table.Row>
@@ -509,16 +460,6 @@ export function SheetView({
                   aria-label={t("test_cases.sheet_view.filter.title", "Filter by title")}
                   value={columnFilters.title}
                   onChange={(e) => setColumnFilter("title", e.target.value)}
-                />
-              </Table.ColumnHeader>
-              <Table.ColumnHeader py={1} px={1}>
-                <Input
-                  size="xs"
-                  bg="bg.surface"
-                  placeholder={t("test_cases.sheet_view.filter.contains", "Contains...")}
-                  aria-label={t("test_cases.sheet_view.filter.preconditions", "Filter by preconditions")}
-                  value={columnFilters.preconditions}
-                  onChange={(e) => setColumnFilter("preconditions", e.target.value)}
                 />
               </Table.ColumnHeader>
               <Table.ColumnHeader py={1} px={1}>
@@ -566,8 +507,8 @@ export function SheetView({
                   ))}
                 </select>
               </Table.ColumnHeader>
-              {/* Status, Comments and Action are inputs, not data, so they are not filterable */}
-              <Table.ColumnHeader colSpan={3} />
+              {/* Actions are inputs, not data, so they are not filterable */}
+              <Table.ColumnHeader />
             </Table.Row>
           </Table.Header>
 
@@ -583,7 +524,6 @@ export function SheetView({
                     tc={tc}
                     rowBg={rowBg}
                     lastResultState={lastResultByTestCase[lastResultKey(tc.test_plan_id, tc.id)]}
-                    userId={currentUser?.user_id}
                     projectMap={projectMap}
                     environmentMap={environmentMap}
                     sheetStatuses={sheetStatuses}
@@ -599,7 +539,7 @@ export function SheetView({
               })
             ) : (
               <Table.Row>
-                <Table.Cell colSpan={9} textAlign="center" color="fg.muted" py={6}>
+                <Table.Cell colSpan={6} textAlign="center" color="fg.muted" py={6}>
                   {isFiltering
                     ? t("test_cases.sheet_view.filter.no_matches", "No test cases match the filters.")
                     : t("test_cases.sheet_view.empty", "No test cases found.")}
@@ -609,7 +549,7 @@ export function SheetView({
 
             {isFetchingNextPage && (
               <Table.Row>
-                <Table.Cell colSpan={9} textAlign="center" py={3} color="fg.muted" fontSize="xs">
+                <Table.Cell colSpan={6} textAlign="center" py={3} color="fg.muted" fontSize="xs">
                   {t("test_cases.sheet_view.loading_more", "Loading more test cases...")}
                 </Table.Cell>
               </Table.Row>
@@ -644,7 +584,6 @@ interface TestCaseRowProps {
   tc: components["schemas"]["schema.AssignedTestCase"];
   rowBg: string;
   lastResultState?: string;
-  userId?: number;
   projectMap: Record<number, string>;
   environmentMap: Record<number, string>;
   sheetStatuses: Record<string, "passed" | "failed">;
@@ -663,7 +602,6 @@ const TestCaseRow = React.forwardRef<HTMLTableRowElement, TestCaseRowProps>(
       tc,
       rowBg,
       lastResultState,
-      userId,
       projectMap,
       environmentMap,
       sheetStatuses,
@@ -707,20 +645,6 @@ const TestCaseRow = React.forwardRef<HTMLTableRowElement, TestCaseRowProps>(
             <Text fontWeight="semibold" fontSize="xs" whiteSpace="normal" wordBreak="break-word">
               {tc.title}
             </Text>
-            {(tc.is_draft || tc.is_closed) && (
-              <Flex gap={1}>
-                {tc.is_draft && (
-                  <Badge colorPalette="warning" variant="subtle" size="xs">
-                    {t("test_cases.sheet_view.draft", "Draft")}
-                  </Badge>
-                )}
-                {tc.is_closed && (
-                  <Badge colorPalette="gray" variant="subtle" size="xs">
-                    {t("test_cases.sheet_view.closed", "Closed")}
-                  </Badge>
-                )}
-              </Flex>
-            )}
             <Button
               size="2xs"
               variant="ghost"
@@ -734,195 +658,148 @@ const TestCaseRow = React.forwardRef<HTMLTableRowElement, TestCaseRowProps>(
           </Flex>
         </Table.Cell>
 
-        {/* Preconditions Column: ticks are shared with the inbox test case view */}
-        <Table.Cell border="1px solid" borderColor="border" py={1} px={2} verticalAlign="top">
-          {tc.preconditions ? (
-            <Box
-              maxH="120px"
-              overflowY="auto"
-              fontSize="xs"
-              css={{ "& .wmde-markdown": { fontSize: "12px" } }}
-            >
-              <SharedChecklist
-                storageKey={preconditionsChecklistKey(userId, tc.id ?? "")}
-                markdown={tc.preconditions}
-                readOnly={locked}
-                itemLabel="preconditions"
-              />
-            </Box>
-          ) : (
-            <Text fontSize="xs" color="fg.muted">
-              {t("test_cases.sheet_view.no_preconditions", "None")}
-            </Text>
-          )}
-        </Table.Cell>
-
         <Table.Cell border="1px solid" borderColor="border" fontSize="xs" py={1} px={2}>
           {projectMap[tc.project_id ?? -1] ?? t("common.unknown", "Unknown")}
         </Table.Cell>
 
         <Table.Cell border="1px solid" borderColor="border" py={1} px={2}>
-          <Badge
-            variant="subtle"
-            colorPalette="info"
-            size="xs"
-            whiteSpace="normal"
-            h="auto"
-            py={0.5}
-            maxW="full"
-          >
-            {tc.environment_id && environmentMap[tc.environment_id]
-              ? environmentMap[tc.environment_id]
-              : t("test_cases.sheet_view.not_specified", "Not specified")}
-          </Badge>
+          {tc.environment_id && environmentMap[tc.environment_id]
+            ? environmentMap[tc.environment_id]
+            : t("test_cases.sheet_view.not_specified", "Not specified")}
         </Table.Cell>
 
         {/* Last Result Column */}
         <Table.Cell border="1px solid" borderColor="border" py={1} px={2}>
-          <Badge
-            variant="solid"
-            size="xs"
-            whiteSpace="normal"
-            h="auto"
-            maxW="full"
-            colorPalette={
-              lastResultState?.toLowerCase().includes("pass")
-                ? "green"
-                : lastResultState?.toLowerCase().includes("fail")
-                ? "red"
-                : "gray"
-            }
-          >
+          <Text fontWeight="semibold" fontSize="xs">
             {lastResultState ? lastResultState.toUpperCase() : t("test_cases.sheet_view.no_run", "NO RUN")}
-          </Badge>
+          </Text>
         </Table.Cell>
 
-        {/* Status Column */}
-        <Table.Cell border="1px solid" borderColor="border" py={1} px={2}>
-          <select
-            style={selectStyle}
-            value={sheetStatuses[rowKey(tc)] || ""}
-            disabled={locked}
-            title={locked ? lockedReason : undefined}
-            onChange={(e: React.ChangeEvent<HTMLSelectElement>) =>
-              setSheetStatuses({
-                ...sheetStatuses,
-                [rowKey(tc)]: e.target.value as "passed" | "failed",
-              })
-            }
-          >
-            <option value="">{t("test_cases.sheet_view.status_placeholder", "Status...")}</option>
-            <option value="passed">{t("test_plans.filter.passed", "Passed")}</option>
-            <option value="failed">{t("test_plans.filter.failed", "Failed")}</option>
-          </select>
-        </Table.Cell>
-
-        {/* Comments Column */}
+        {/* Actions Column: status, comment, attachments and Record in one place */}
         <Table.Cell border="1px solid" borderColor="border" p={1}>
-          <Textarea
-            size="xs"
-            placeholder={t("test_cases.sheet_view.comments_placeholder", "Comments...")}
-            value={sheetNotes[rowKey(tc)] || ""}
-            disabled={locked}
-            borderRadius="2px"
-            borderColor="border.emphasized"
-            bg="bg.surface"
-            rows={2}
-            minH="42px"
-            p={1.5}
-            fontSize="12px"
-            lineHeight="short"
-            resize="none"
-            w="100%"
-            onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) =>
-              setSheetNotes({
-                ...sheetNotes,
-                [rowKey(tc)]: e.target.value,
-              })
-            }
-          />
-          <Flex align="center" gap={1} mt={1} wrap="wrap">
-            <input
-              ref={attachmentInputRef}
-              type="file"
-              multiple
-              accept={ATTACHMENT_ACCEPT}
-              hidden
-              onChange={(e) => {
-                const picked = Array.from(e.currentTarget.files ?? []);
-                // Add to the files already chosen, skipping the same file picked twice
-                const merged = [...attachments];
-                for (const file of picked) {
-                  if (!merged.some((f) => f.name === file.name && f.size === file.size)) {
-                    merged.push(file);
-                  }
+          <Flex direction="column" gap={1}>
+            <Flex gap={1} align="center">
+              <select
+                style={{ ...selectStyle, flex: 1, minWidth: 0 }}
+                aria-label={t("test_cases.column.status", "Status")}
+                value={sheetStatuses[rowKey(tc)] || ""}
+                disabled={locked}
+                title={locked ? lockedReason : undefined}
+                onChange={(e: React.ChangeEvent<HTMLSelectElement>) =>
+                  setSheetStatuses({
+                    ...sheetStatuses,
+                    [rowKey(tc)]: e.target.value as "passed" | "failed",
+                  })
                 }
-                onAttachmentsChange(merged);
-                // Allow picking the same file again after clearing
-                e.currentTarget.value = "";
-              }}
-            />
-            <Button
-              size="2xs"
-              variant="ghost"
-              colorPalette="brand"
-              h="18px"
-              px={1}
+              >
+                <option value="">{t("test_cases.sheet_view.status_placeholder", "Status...")}</option>
+                <option value="passed">{t("test_plans.filter.passed", "Passed")}</option>
+                <option value="failed">{t("test_plans.filter.failed", "Failed")}</option>
+              </select>
+              <Button
+                size="2xs"
+                colorPalette="brand"
+                flexShrink={0}
+                disabled={locked || !sheetStatuses[rowKey(tc)]}
+                title={locked ? lockedReason : undefined}
+                loading={executeMutation.isPending}
+                onClick={() => {
+                  const chosenStatus = sheetStatuses[rowKey(tc)];
+                  if (chosenStatus) {
+                    executeMutation.mutate({ tc, status: chosenStatus });
+                  }
+                }}
+              >
+                {t("test_cases.sheet_view.record", "Record")}
+              </Button>
+            </Flex>
+            <Textarea
+              size="xs"
+              placeholder={t("test_cases.sheet_view.comments_placeholder", "Comments...")}
+              aria-label={t("test_cases.column.comments", "Comments")}
+              value={sheetNotes[rowKey(tc)] || ""}
               disabled={locked}
-              onClick={() => attachmentInputRef.current?.click()}
-            >
-              <IconPaperclip size={12} />
-              {t("test_cases.sheet_view.attach", "Attach")}
-            </Button>
-            {attachments.length > 0 && (
-              <>
-                <Text
-                  fontSize="2xs"
-                  color="fg.muted"
-                  truncate
-                  maxW="140px"
-                  title={attachments.map((f) => f.name).join(", ")}
-                >
-                  {attachments.length === 1
-                    ? attachments[0].name
-                    : t("test_cases.sheet_view.files_selected", "{{count}} files", {
-                        count: attachments.length,
-                      })}
-                </Text>
-                <Button
-                  size="2xs"
-                  variant="ghost"
-                  h="18px"
-                  minW="18px"
-                  px={0}
-                  aria-label={t("test_cases.sheet_view.clear_attachments", "Remove attachments")}
-                  title={t("test_cases.sheet_view.clear_attachments", "Remove attachments")}
-                  onClick={() => onAttachmentsChange([])}
-                >
-                  <IconX size={12} />
-                </Button>
-              </>
-            )}
-          </Flex>
-        </Table.Cell>
-
-        {/* Action Column */}
-        <Table.Cell border="1px solid" borderColor="border" textAlign="center" py={1} px={1}>
-          <Button
-            size="2xs"
-            colorPalette="brand"
-            disabled={locked || !sheetStatuses[rowKey(tc)]}
-            title={locked ? lockedReason : undefined}
-            loading={executeMutation.isPending}
-            onClick={() => {
-              const chosenStatus = sheetStatuses[rowKey(tc)];
-              if (chosenStatus) {
-                executeMutation.mutate({ tc, status: chosenStatus });
+              borderRadius="2px"
+              borderColor="border.emphasized"
+              bg="bg.surface"
+              rows={2}
+              minH="42px"
+              p={1.5}
+              fontSize="12px"
+              lineHeight="short"
+              resize="none"
+              w="100%"
+              onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) =>
+                setSheetNotes({
+                  ...sheetNotes,
+                  [rowKey(tc)]: e.target.value,
+                })
               }
-            }}
-          >
-            {t("test_cases.sheet_view.record", "Record")}
-          </Button>
+            />
+            <Flex align="center" gap={1} wrap="wrap">
+              <input
+                ref={attachmentInputRef}
+                type="file"
+                multiple
+                accept={ATTACHMENT_ACCEPT}
+                hidden
+                onChange={(e) => {
+                  const picked = Array.from(e.currentTarget.files ?? []);
+                  // Add to the files already chosen, skipping the same file picked twice
+                  const merged = [...attachments];
+                  for (const file of picked) {
+                    if (!merged.some((f) => f.name === file.name && f.size === file.size)) {
+                      merged.push(file);
+                    }
+                  }
+                  onAttachmentsChange(merged);
+                  // Allow picking the same file again after clearing
+                  e.currentTarget.value = "";
+                }}
+              />
+              <Button
+                size="2xs"
+                variant="ghost"
+                colorPalette="brand"
+                h="18px"
+                px={1}
+                disabled={locked}
+                onClick={() => attachmentInputRef.current?.click()}
+              >
+                <IconPaperclip size={12} />
+                {t("test_cases.sheet_view.attach", "Attach")}
+              </Button>
+              {attachments.length > 0 && (
+                <>
+                  <Text
+                    fontSize="2xs"
+                    color="fg.muted"
+                    truncate
+                    maxW="140px"
+                    title={attachments.map((f) => f.name).join(", ")}
+                  >
+                    {attachments.length === 1
+                      ? attachments[0].name
+                      : t("test_cases.sheet_view.files_selected", "{{count}} files", {
+                          count: attachments.length,
+                        })}
+                  </Text>
+                  <Button
+                    size="2xs"
+                    variant="ghost"
+                    h="18px"
+                    minW="18px"
+                    px={0}
+                    aria-label={t("test_cases.sheet_view.clear_attachments", "Remove attachments")}
+                    title={t("test_cases.sheet_view.clear_attachments", "Remove attachments")}
+                    onClick={() => onAttachmentsChange([])}
+                  >
+                    <IconX size={12} />
+                  </Button>
+                </>
+              )}
+            </Flex>
+          </Flex>
         </Table.Cell>
       </Table.Row>
     );

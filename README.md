@@ -69,6 +69,9 @@ More documentation about the project is in [./docs/developer.md](./docs/develope
 $ docker compose up
 
 $ docker exec -t qatarina-qatarina-1 /bin/qatarina  --config /opt/qatarina.yaml user new --name "Admin Admin" --email "admin@example.com" --password "changeme"
+
+# Create a super admin
+$ docker exec -t qatarina-qatarina-1 /bin/qatarina --config /opt/qatarina.yaml user new --name "Root User" --email "root@example.com" --password "changeme" --super-admin
 ```
 
 ## Using the MCP server
