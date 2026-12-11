@@ -329,6 +329,8 @@
   "test_plans.runs.awaiting_review": "awaiting review",
   "test_plans.runs.reviewed": "reviewed",
   "test_plans.runs.download_attachment": "Download",
+  "test_plans.runs.view_details": "View details",
+  "test_plans.runs.details_title": "Test Run Details",
   "test_plans.runs.view_test_case": "View test case",
   "test_plans.search_runs": "Search by title, code, notes, result, or executor",
   "test_plans.review_filter.label": "Review",

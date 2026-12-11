@@ -1,4 +1,10 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useMemo,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 import {
   Badge,
   Box,
@@ -98,6 +104,7 @@ function TestPlanTestRunsPage() {
       replace: true,
     });
   const [closingRunId, setClosingRunId] = useState<string | null>(null);
+  const [runDetails, setRunDetails] = useState<TestRunItem | null>(null);
   // The run whose test case is open in the details drawer
   const [detailsRun, setDetailsRun] = useState<TestRunItem | null>(null);
   const queryClient = useQueryClient();
@@ -397,58 +404,16 @@ function TestPlanTestRunsPage() {
                       </HStack>
                     </Flex>
 
-                    <Grid
-                      templateColumns={{
-                        base: "1fr",
-                        md: "repeat(2, minmax(0, 1fr))",
-                      }}
-                      gap={4}
-                    >
-                      <DetailItem label={t("test_plans.detail.executed_by")} value={run.executed_by} />
-                      <DetailItem
-                        label={t("test_plans.detail.tested_on")}
-                        value={formatHumanDateTime(run.tested_on, {
-                          fallback: t("test_plans.not_recorded"),
-                        })}
-                      />
-                      <DetailItem
-                        label={t("test_plans.detail.expected_result")}
-                        value={run.expected_result}
-                        markdown
-                      />
-                      <DetailItem
-                        label={t("test_plans.detail.actual_result")}
-                        value={run.actual_result}
-                        markdown
-                      />
-                      <DetailItem
-                        label={t("test_plans.detail.environment")}
-                        value={
-                          environments.find((e) => e.id === run.environment_id)?.name ||
-                          t("test_plans.not_available")
-                        }
-                      />
-                    </Grid>
-
-                    <Separator />
-
-                    <Stack gap={2}>
-                      <Text fontSize="xs" color="fg.subtle">
-                        {t("test_plans.detail.notes")}
-                      </Text>
-                      {run.notes?.trim() ? (
-                        <MarkdownChecklist markdown={run.notes.trim()} />
-                      ) : (
-                        <Text color="fg.default">{t("test_plans.no_notes")}</Text>
-                      )}
-                    </Stack>
-
-                    <AttachmentSection
-                      latestResultId={run.latest_result_id}
-                      attachmentCount={run.attachment_count}
-                    />
-
                     <HStack gap={2} flexWrap="wrap">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        colorPalette="brand"
+                        onClick={() => setRunDetails(run)}
+                      >
+                        <IconListDetails />
+                        {t("test_plans.runs.view_details", "View details")}
+                      </Button>
                       {run.test_case_id && (
                         <Button
                           size="sm"
@@ -481,6 +446,16 @@ function TestPlanTestRunsPage() {
         </Stack>
       )}
 
+      {runDetails && (
+        <TestRunDetailsDrawer
+          run={runDetails}
+          environmentName={
+            environments.find((e) => e.id === runDetails.environment_id)?.name
+          }
+          onClose={() => setRunDetails(null)}
+        />
+      )}
+
       {detailsRun && (
         <TestCaseDetailsDrawer
           testCase={detailsTestCase}
@@ -493,6 +468,135 @@ function TestPlanTestRunsPage() {
           onClose={() => setDetailsRun(null)}
         />
       )}
+    </Box>
+  );
+}
+
+function TestRunDetailsDrawer({
+  run,
+  environmentName,
+  onClose,
+}: {
+  run: TestRunItem;
+  environmentName?: string;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const runStatus = getResultState(run.result_state);
+
+  return (
+    <Box
+      position="fixed"
+      top={0}
+      left={0}
+      w="100vw"
+      h="100vh"
+      zIndex={1000}
+      display="flex"
+      justifyContent="flex-end"
+      bg="blackAlpha.500"
+      onClick={onClose}
+    >
+      <Box
+        w={{ base: "100vw", md: "480px" }}
+        bg="bg.panel"
+        color="fg"
+        borderLeft="1px solid"
+        borderColor="border"
+        h="full"
+        p={6}
+        boxShadow="xl"
+        overflowY="auto"
+        onClick={(event: MouseEvent) => event.stopPropagation()}
+        display="flex"
+        flexDirection="column"
+        gap={4}
+      >
+        <Flex justify="space-between" align="center">
+          <Heading size="sm">
+            {t("test_plans.runs.details_title", "Test Run Details")}
+          </Heading>
+          <Button size="xs" variant="ghost" onClick={onClose} aria-label={t("common.close", "Close")}>
+            ✕
+          </Button>
+        </Flex>
+
+        <Box>
+          <Text fontWeight="semibold" fontSize="md" color="fg.heading">
+            {run.test_case_title || t("test_plans.runs.title", "Test Run")}
+          </Text>
+          {run.code && <Text fontSize="sm" color="fg.subtle">{run.code}</Text>}
+        </Box>
+
+        <Flex gap={2} wrap="wrap">
+          <Badge colorPalette={getResultColor(runStatus)} variant="subtle">
+            {runStatus.toUpperCase()}
+          </Badge>
+          <Badge colorPalette={run.is_closed ? "gray" : "orange"} variant="subtle">
+            {run.is_closed
+              ? t("test_plans.runs.reviewed")
+              : isAwaitingReview(run)
+                ? t("test_plans.runs.awaiting_review")
+                : t("test_plans.runs.open")}
+          </Badge>
+          {run.id && (
+            <Badge colorPalette="blue" variant="outline">
+              ID: {run.id}
+            </Badge>
+          )}
+        </Flex>
+
+        <Separator />
+
+        <Grid
+          templateColumns={{ base: "1fr", md: "repeat(2, minmax(0, 1fr))" }}
+          gap={4}
+        >
+          <DetailItem label={t("test_plans.detail.executed_by")} value={run.executed_by} />
+          <DetailItem
+            label={t("test_plans.detail.tested_on")}
+            value={formatHumanDateTime(run.tested_on, {
+              fallback: t("test_plans.not_recorded"),
+            })}
+          />
+          <DetailItem
+            label={t("test_plans.detail.expected_result")}
+            value={run.expected_result}
+            markdown
+          />
+          <DetailItem
+            label={t("test_plans.detail.actual_result")}
+            value={run.actual_result}
+            markdown
+          />
+          <DetailItem
+            label={t("test_plans.detail.environment")}
+            value={environmentName || t("test_plans.not_available")}
+          />
+        </Grid>
+
+        <Separator />
+
+        <Stack gap={2}>
+          <Text fontSize="xs" color="fg.subtle">
+            {t("test_plans.detail.notes")}
+          </Text>
+          {run.notes?.trim() ? (
+            <MarkdownChecklist markdown={run.notes.trim()} />
+          ) : (
+            <Text color="fg.default">{t("test_plans.no_notes")}</Text>
+          )}
+        </Stack>
+
+        <AttachmentSection
+          latestResultId={run.latest_result_id}
+          attachmentCount={run.attachment_count}
+        />
+
+        <Button size="sm" variant="outline" mt="auto" onClick={onClose}>
+          {t("test_cases.sheet_view.close", "Close")}
+        </Button>
+      </Box>
     </Box>
   );
 }
