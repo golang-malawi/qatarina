@@ -35,7 +35,7 @@ import { TestCaseDetailsDrawer } from "@/components/TestCaseDetailsDrawer";
 import {
   applyChecklistState,
   readChecklistState,
-  resetChecklistState,
+  resetChecklistStateIfUnchanged,
 } from "@/lib/markdown-checklist";
 import { descriptionChecklistKey } from "@/lib/preconditions-checklist";
 import { useTranslation } from "react-i18next";
@@ -293,17 +293,6 @@ export function SheetView({
         throw new Error("Project ID or Test Plan ID is missing.");
       }
 
-      const description = tc.description ?? "";
-      const expectedResult = tc.description
-        ? applyChecklistState(
-            description,
-            readChecklistState(
-              descriptionChecklistKey(currentUser.user_id, tc.id),
-              description,
-            ),
-          )
-        : tc.description;
-
       const run = await createTestRun({
         test_case_id: tc.id,
         test_plan_id: tc.test_plan_id,
@@ -314,6 +303,13 @@ export function SheetView({
       });
 
       if (!run?.id) throw new Error("Run ID is missing.");
+
+      const checklistSource = tc.description ?? "";
+      const checklistKey = descriptionChecklistKey(currentUser.user_id, tc.id);
+      const checklistState = readChecklistState(checklistKey, checklistSource);
+      const expectedResult = tc.description
+        ? applyChecklistState(checklistSource, checklistState)
+        : tc.description;
 
       const response = await executeTestRun(run.id, {
         test_run_id: run.id,
@@ -342,9 +338,9 @@ export function SheetView({
         }
       }
 
-      return { failedUploads };
+      return { failedUploads, checklistKey, checklistSource, checklistState };
     },
-    onSuccess: ({ failedUploads }, variables) => {
+    onSuccess: ({ failedUploads, checklistKey, checklistSource, checklistState }, variables) => {
       toaster.create({
         title: t("test_cases.toast.success", "Success"),
         description: t("test_cases.sheet_view.toast.success_desc", "Test result recorded via Sheet View"),
@@ -362,10 +358,11 @@ export function SheetView({
       }
       queryClient.invalidateQueries({ queryKey: ["testCases", "inbox"] });
       queryClient.invalidateQueries(findTestCaseSummaryQueryOptions);
-      // Clear the ticked steps for the next run, as the inbox view does
-      if (variables.tc.id) {
-        resetChecklistState(descriptionChecklistKey(currentUser?.user_id, variables.tc.id));
-      }
+      resetChecklistStateIfUnchanged(
+        checklistKey,
+        checklistSource,
+        checklistState,
+      );
       if (variables.tc.test_plan_id) {
         invalidateTestPlanProgress(queryClient, variables.tc.test_plan_id);
       }

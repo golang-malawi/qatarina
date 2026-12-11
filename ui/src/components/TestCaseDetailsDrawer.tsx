@@ -43,6 +43,7 @@ interface TestCaseDetailsDrawerProps {
   onClose: () => void;
   isLoading?: boolean;
   isError?: boolean;
+  isCurrentTestCase?: boolean;
   // With a user id the checklists can be ticked, and the ticks are shared with the
   // inbox test case view. Without one they are read only.
   checklistUserId?: number;
@@ -113,6 +114,7 @@ export function TestCaseDetailsDrawer({
   onClose,
   isLoading = false,
   isError = false,
+  isCurrentTestCase = false,
   checklistUserId,
   readOnly = false,
 }: TestCaseDetailsDrawerProps) {
@@ -144,7 +146,9 @@ export function TestCaseDetailsDrawer({
             <Drawer.Header px={6} pt={6} pb={2}>
               <Flex justify="space-between" align="center" w="full">
                 <Drawer.Title fontSize="sm" fontWeight="semibold">
-                  {t("test_cases.sheet_view.details_title", "Test Case Details")}
+                  {isCurrentTestCase
+                    ? t("test_cases.sheet_view.current_case_title", "Current Test Case")
+                    : t("test_cases.sheet_view.details_title", "Test Case Details")}
                 </Drawer.Title>
                 <Drawer.CloseTrigger asChild>
                   <CloseButton
@@ -161,6 +165,14 @@ export function TestCaseDetailsDrawer({
               flexDirection="column"
               gap={4}
             >
+              {isCurrentTestCase && (
+                <Text fontSize="sm" color="fg.muted">
+                  {t(
+                    "test_cases.sheet_view.current_case_notice",
+                    "This is the current test case, which may have changed since the run was recorded. Use View details to review the recorded run evidence.",
+                  )}
+                </Text>
+              )}
               {isLoading ? (
                 <Flex justify="center" py={8}>
                   <Spinner />
@@ -205,7 +217,12 @@ export function TestCaseDetailsDrawer({
 
                     <Box>
                       <Text fontWeight="bold" fontSize="xs" color="fg.muted">
-                        {t("test_cases.column.environment", "ENVIRONMENT").toUpperCase()}
+                        {t(
+                          isCurrentTestCase
+                            ? "test_cases.sheet_view.case_environment"
+                            : "test_cases.column.environment",
+                          isCurrentTestCase ? "Test Case Environment" : "ENVIRONMENT",
+                        ).toUpperCase()}
                       </Text>
                       <Text fontSize="sm" color="fg">
                         {environmentName ?? t("test_cases.sheet_view.not_specified", "Not specified")}

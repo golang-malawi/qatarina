@@ -48,6 +48,40 @@ export function resetChecklistState(storageKey: string) {
   notifyChange(storageKey);
 }
 
+/** Clears a checklist only if its saved state still matches the submitted snapshot. */
+export function resetChecklistStateIfUnchanged(
+  storageKey: string,
+  source: string,
+  expected: ChecklistState,
+) {
+  try {
+    const raw = localStorage.getItem(storageKey);
+    if (!raw) return;
+    const stored = JSON.parse(raw) as StoredChecklist;
+    if (
+      stored.source !== source ||
+      !areChecklistStatesEqual(stored.checked, expected)
+    ) {
+      return;
+    }
+    localStorage.removeItem(storageKey);
+  } catch {
+    return;
+  }
+  notifyChange(storageKey);
+}
+
+function areChecklistStatesEqual(
+  left: ChecklistState,
+  right: ChecklistState,
+): boolean {
+  const entries = Object.entries(left);
+  return (
+    entries.length === Object.keys(right).length &&
+    entries.every(([line, checked]) => right[Number(line)] === checked)
+  );
+}
+
 function readStored(storageKey: string, source: string): ChecklistState {
   try {
     const raw = localStorage.getItem(storageKey);

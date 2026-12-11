@@ -438,7 +438,7 @@ function TestPlanTestRunsPage() {
                           onClick={() => setDetailsRun(run)}
                         >
                           <IconListDetails />
-                          {t("test_plans.runs.view_test_case")}
+                          {t("test_plans.runs.view_test_case", "View current test case")}
                         </Button>
                       )}
                       {canExecute && !run.is_closed && runId && (
@@ -479,8 +479,9 @@ function TestPlanTestRunsPage() {
           isError={isDetailsError}
           projectName={project?.title}
           environmentName={
-            environments.find((e) => e.id === detailsRun.environment_id)?.name
+            environments.find((e) => e.id === detailsTestCase?.environment_id)?.name
           }
+          isCurrentTestCase
           onClose={() => setDetailsRun(null)}
         />
       )}
@@ -595,7 +596,7 @@ function TestRunDetailsDrawer({
                   markdown
                 />
                 <DetailItem
-                  label={t("test_plans.detail.environment")}
+                  label={t("test_plans.detail.run_environment", "Run Environment")}
                   value={environmentName || t("test_plans.not_available")}
                 />
               </Grid>
