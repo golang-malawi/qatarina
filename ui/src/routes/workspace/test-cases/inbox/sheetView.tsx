@@ -45,10 +45,7 @@ import {
   resetChecklistState,
   useChecklistState,
 } from "@/lib/markdown-checklist";
-import {
-  descriptionChecklistKey,
-  preconditionsChecklistKey,
-} from "@/lib/preconditions-checklist";
+import { descriptionChecklistKey } from "@/lib/preconditions-checklist";
 import { useTranslation } from "react-i18next";
 import { invalidateTestPlanProgress } from "@/services/TestPlanService";
 
@@ -72,7 +69,6 @@ const lastResultKey = (testPlanId?: number, testCaseId?: string) =>
 type ColumnFilters = {
   code: string;
   title: string;
-  preconditions: string;
   project: string;
   environment: string;
   lastResult: string;
@@ -81,7 +77,6 @@ type ColumnFilters = {
 const emptyColumnFilters: ColumnFilters = {
   code: "",
   title: "",
-  preconditions: "",
   project: "",
   environment: "",
   lastResult: "",
@@ -263,14 +258,10 @@ export function SheetView({
   const filteredTestCases = useMemo(() => {
     const code = columnFilters.code.trim().toLowerCase();
     const title = columnFilters.title.trim().toLowerCase();
-    const preconditions = columnFilters.preconditions.trim().toLowerCase();
 
     return testCases.filter((tc) => {
       if (code && !(tc.code || `#${tc.id}`).toLowerCase().includes(code)) return false;
       if (title && !(tc.title ?? "").toLowerCase().includes(title)) return false;
-      if (preconditions && !(tc.preconditions ?? "").toLowerCase().includes(preconditions)) {
-        return false;
-      }
       if (columnFilters.project && String(tc.project_id) !== columnFilters.project) return false;
       if (columnFilters.environment) {
         const env = tc.environment_id ? String(tc.environment_id) : NOT_SPECIFIED;
@@ -519,16 +510,6 @@ export function SheetView({
                 />
               </Table.ColumnHeader>
               <Table.ColumnHeader py={1} px={1}>
-                <Input
-                  size="xs"
-                  bg="bg.surface"
-                  placeholder={t("test_cases.sheet_view.filter.contains", "Contains...")}
-                  aria-label={t("test_cases.sheet_view.filter.preconditions", "Filter by preconditions")}
-                  value={columnFilters.preconditions}
-                  onChange={(e) => setColumnFilter("preconditions", e.target.value)}
-                />
-              </Table.ColumnHeader>
-              <Table.ColumnHeader py={1} px={1}>
                 <select
                   style={filterSelectStyle}
                   aria-label={t("test_cases.sheet_view.filter.project", "Filter by project")}
@@ -590,7 +571,6 @@ export function SheetView({
                     tc={tc}
                     rowBg={rowBg}
                     lastResultState={lastResultByTestCase[lastResultKey(tc.test_plan_id, tc.id)]}
-                    userId={currentUser?.user_id}
                     projectMap={projectMap}
                     environmentMap={environmentMap}
                     sheetStatuses={sheetStatuses}
@@ -751,26 +731,6 @@ export function SheetView({
 
             <Separator />
 
-            {/* Preconditions with Markdown Support */}
-            {selectedTestCaseForDetails.preconditions && (
-              <Box>
-                <Text fontWeight="bold" fontSize="xs" color="fg.muted" mb={1}>
-                  {t("test_cases.details.preconditions", "PRECONDITIONS")}
-                </Text>
-                <Box color="fg" fontSize="sm">
-                  <SharedChecklist
-                    storageKey={preconditionsChecklistKey(
-                      currentUser?.user_id,
-                      selectedTestCaseForDetails.id ?? "",
-                    )}
-                    markdown={selectedTestCaseForDetails.preconditions}
-                    readOnly={isLocked(selectedTestCaseForDetails)}
-                    itemLabel="preconditions"
-                  />
-                </Box>
-              </Box>
-            )}
-
             {/* Description & Steps with Markdown Support */}
             <Box flex="1">
               <Text fontWeight="bold" fontSize="xs" color="fg.muted" mb={1}>
@@ -830,7 +790,6 @@ interface TestCaseRowProps {
   tc: components["schemas"]["schema.AssignedTestCase"];
   rowBg: string;
   lastResultState?: string;
-  userId?: number;
   projectMap: Record<number, string>;
   environmentMap: Record<number, string>;
   sheetStatuses: Record<string, "passed" | "failed">;
@@ -849,7 +808,6 @@ const TestCaseRow = React.forwardRef<HTMLTableRowElement, TestCaseRowProps>(
       tc,
       rowBg,
       lastResultState,
-      userId,
       projectMap,
       environmentMap,
       sheetStatuses,
@@ -921,27 +879,9 @@ const TestCaseRow = React.forwardRef<HTMLTableRowElement, TestCaseRowProps>(
           </Flex>
         </Table.Cell>
 
-        {/* Preconditions Column: ticks are shared with the inbox test case view */}
-        <Table.Cell border="1px solid" borderColor="border" py={1} px={2} verticalAlign="top">
-          {tc.preconditions ? (
-            <Box
-              maxH="120px"
-              overflowY="auto"
-              fontSize="xs"
-              css={{ "& .wmde-markdown": { fontSize: "12px" } }}
-            >
-              <SharedChecklist
-                storageKey={preconditionsChecklistKey(userId, tc.id ?? "")}
-                markdown={tc.preconditions}
-                readOnly={locked}
-                itemLabel="preconditions"
-              />
-            </Box>
-          ) : (
-            <Text fontSize="xs" color="fg.muted">
-              {t("test_cases.sheet_view.no_preconditions", "None")}
-            </Text>
-          )}
+        {/* Preconditions Column */}
+        <Table.Cell border="1px solid" borderColor="border" fontSize="xs" py={1} px={2}>
+          {tc.preconditions || ""}
         </Table.Cell>
 
         <Table.Cell border="1px solid" borderColor="border" fontSize="xs" py={1} px={2}>

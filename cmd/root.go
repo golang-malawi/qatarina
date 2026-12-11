@@ -26,6 +26,7 @@ func init() {
 	newUserCmd.Flags().String("name", "", "Fullname or displayname of the user")
 	newUserCmd.Flags().String("email", "", "Email of the user to be used for login")
 	newUserCmd.Flags().String("password", "", "Password of the user")
+	newUserCmd.Flags().Bool("super-admin", false, "Create the user as a super admin")
 	userCmd.AddCommand(newUserCmd)
 
 	createTestCaseCmd.Flags().String("title", "", "Title of the test case")

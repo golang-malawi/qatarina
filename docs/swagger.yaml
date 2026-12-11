@@ -305,6 +305,15 @@ components:
       required:
       - role_id
       type: object
+    schema.CloseTestPlanRequest:
+      properties:
+        close_open_test_runs:
+          description: |-
+            CloseOpenTestRuns closes the plan's open test runs along with it, including failed
+            ones and ones still waiting for a result. Without it, open test runs stop the plan
+            from closing.
+          type: boolean
+      type: object
     schema.CloseTestPlanResponse:
       properties:
         message:
@@ -474,9 +483,6 @@ components:
           type: integer
         user_id:
           type: integer
-      required:
-      - test_plan_id
-      - user_id
       type: object
     schema.CreateOrgRequest:
       properties:
@@ -7130,7 +7136,9 @@ paths:
     post:
       description: Closes and locks a Test Plan and generates its report. The plan
         stays closed if the report fails, then report is empty and the report can
-        be generated from the project reports
+        be generated from the project reports. Open test runs stop the plan from closing
+        unless close_open_test_runs is set, then they are closed along with the plan,
+        including failed ones and ones still waiting for a result
       operationId: CloseTestPlan
       parameters:
       - description: Test Plan ID
@@ -7143,7 +7151,8 @@ paths:
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/schema.CloseTestPlanRequest'
+        description: Close options
       responses:
         "200":
           content:

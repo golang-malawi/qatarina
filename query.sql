@@ -701,6 +701,26 @@ updated_at = $2
 WHERE id = $1
   AND is_complete IS NOT TRUE;
 
+-- name: CloseTestPlanAndTestRuns :execrows
+-- Same as CloseTestPlan, and in the same statement closes the plan's test runs that
+-- are still open, including ones still waiting for a result. Either both happen or
+-- neither does. Plans that are already closed, and their test runs, are left alone.
+WITH closed_test_runs AS (
+  UPDATE test_runs
+  SET is_closed = TRUE,
+  updated_at = $2
+  WHERE test_runs.test_plan_id = $1
+    AND test_runs.is_closed IS NOT TRUE
+    AND EXISTS (SELECT 1 FROM test_plans open_plan WHERE open_plan.id = $1 AND open_plan.is_complete IS NOT TRUE)
+)
+UPDATE test_plans
+SET is_complete = TRUE,
+is_locked = TRUE,
+closed_at = $2,
+updated_at = $2
+WHERE test_plans.id = $1
+  AND test_plans.is_complete IS NOT TRUE;
+
 -- name: ReopenTestPlan :execrows
 UPDATE test_plans
 SET is_complete = FALSE,
@@ -1477,7 +1497,17 @@ WITH RECURSIVE thread AS (
 SELECT a.storage_path FROM test_plan_comment_attachments a
 WHERE a.comment_id IN (SELECT id FROM thread);
 
+-- name: GetCommentProject :one
+-- The project of the test plan a comment is on
+SELECT p.id, p.code
+FROM test_plan_comments c
+JOIN test_plans tp ON tp.id = c.test_plan_id
+JOIN projects p ON p.id = tp.project_id
+WHERE c.id = $1;
+
 -- name: ConvertCommentToTestCase :one
+-- test_kind has no comment-specific kind, so the test case is a general one,
+-- and it gets the project's next code like any other test case
 INSERT INTO test_cases (
     id, project_id, created_by_id, kind, code, title, description,
     is_draft, created_at, updated_at
@@ -1486,8 +1516,8 @@ SELECT
     sqlc.arg(new_test_id)::uuid,
     tp.project_id,
     c.user_id,
-    'comment-derived',
-    '',
+    'general',
+    sqlc.arg(code)::text,
     'From Comment',
     c.content,
     false,

@@ -29,6 +29,8 @@ type UserService interface {
 	// Create creates a new user in the system with the given information
 	// provided that the user's email is not already in use and that the information is valid
 	Create(context.Context, *schema.NewUserRequest) (*dbsqlc.User, error)
+	// CreateSuperAdmin creates a new super admin account.
+	CreateSuperAdmin(context.Context, *schema.NewUserRequest) (*dbsqlc.User, error)
 	// GetOne retrives one user from system
 	GetOne(ctx context.Context, id int32) (schema.User, error)
 	// SearchUser searches the user in the system based on typed keywords
@@ -86,7 +88,14 @@ func (s *userServiceImpl) FindAll(ctx context.Context) (*schema.CompactUserListR
 }
 
 func (s *userServiceImpl) Create(ctx context.Context, request *schema.NewUserRequest) (*dbsqlc.User, error) {
+	return s.create(ctx, request, false)
+}
 
+func (s *userServiceImpl) CreateSuperAdmin(ctx context.Context, request *schema.NewUserRequest) (*dbsqlc.User, error) {
+	return s.create(ctx, request, true)
+}
+
+func (s *userServiceImpl) create(ctx context.Context, request *schema.NewUserRequest, isSuperAdmin bool) (*dbsqlc.User, error) {
 	existing, err := s.queries.FindUserLoginByEmail(ctx, request.Email)
 	if err != nil {
 		if !errors.Is(err, sql.ErrNoRows) {
@@ -105,7 +114,7 @@ func (s *userServiceImpl) Create(ctx context.Context, request *schema.NewUserReq
 		Password:     common.MustHashPassword(request.Password),
 		IsActivated:  sql.NullBool{Bool: true, Valid: true},
 		IsReviewed:   sql.NullBool{Bool: false, Valid: true},
-		IsSuperAdmin: sql.NullBool{Bool: false, Valid: true},
+		IsSuperAdmin: sql.NullBool{Bool: isSuperAdmin, Valid: true},
 		IsVerified:   sql.NullBool{Bool: false, Valid: true},
 		CreatedAt:    sql.NullTime{Time: time.Now(), Valid: true},
 		UpdatedAt:    sql.NullTime{Time: time.Now(), Valid: true},
