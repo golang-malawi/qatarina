@@ -32,6 +32,7 @@ import {
 import {
   createTestRun,
   executeTestRun,
+  getTestRunsByPlan,
   uploadTestRunAttachment,
 } from "@/services/TestRunService";
 import { IconPaperclip, IconX } from "@tabler/icons-react";
@@ -83,6 +84,32 @@ const emptyColumnFilters: ColumnFilters = {
 };
 
 type AssignedTestCase = components["schemas"]["schema.AssignedTestCase"];
+
+type SheetExecutionDraft = {
+  status: "passed" | "failed";
+  resultText: string;
+  expectedResult?: string;
+  environmentId?: number;
+  testedOn: string;
+  attachments: File[];
+};
+
+type PendingSheetExecution = {
+  runId: string;
+  draft: SheetExecutionDraft;
+};
+
+type SheetMutationVariables = {
+  tc: AssignedTestCase;
+  draft: SheetExecutionDraft;
+  runId?: string;
+};
+
+type SheetMutationOutcome = {
+  runId: string;
+  failedUploads: string[];
+  error?: Error;
+};
 
 // Same file types the inbox test case view accepts
 const ATTACHMENT_ACCEPT = ".txt,.md,.pdf,.docx,.jpg,.jpeg,.png,.svg";
@@ -159,6 +186,7 @@ export function SheetView({
   const [sheetStatuses, setSheetStatuses] = useState<Record<string, "passed" | "failed">>({});
   const [sheetResults, setSheetResults] = useState<Record<string, string>>({});
   const [sheetAttachments, setSheetAttachments] = useState<Record<string, File[]>>({});
+  const [pendingExecutions, setPendingExecutions] = useState<Record<string, PendingSheetExecution>>({});
   const setRowResult = (key: string, result: string) =>
     setSheetResults((prev) => ({ ...prev, [key]: result }));
   const setRowAttachments = (testCaseId: string, files: File[]) =>
@@ -312,70 +340,119 @@ export function SheetView({
   const executeSheetMutation = useMutation({
     mutationFn: async ({
       tc,
-      status,
-      resultText,
-    }: {
-      tc: components["schemas"]["schema.AssignedTestCase"];
-      status: "passed" | "failed";
-      resultText: string;
-    }) => {
+      draft,
+      runId: existingRunId,
+    }: SheetMutationVariables): Promise<SheetMutationOutcome> => {
       if (!tc.id) throw new Error("Test case ID is missing.");
-      if (!resultText.trim()) throw new Error("Observed behaviour (result) is required.");
-      if (isLocked(tc)) throw new Error("Draft and closed test cases, and test cases of closed test plans, can't be recorded.");
+      if (!draft.resultText.trim()) throw new Error("Observed behaviour (result) is required.");
+      if (isLocked(tc) && !existingRunId) {
+        throw new Error("Draft and closed test cases, and test cases of closed test plans, can't be recorded.");
+      }
       if (!currentUser?.user_id) throw new Error("User ID is missing.");
       if (!tc.project_id || !tc.test_plan_id) {
         throw new Error("Project ID or Test Plan ID is missing.");
       }
 
-      const run = await createTestRun({
-        test_case_id: tc.id,
-        test_plan_id: tc.test_plan_id,
-        project_id: tc.project_id,
-        owner_id: currentUser.user_id,
-        tested_by_id: currentUser.user_id,
-        assigned_to_id: currentUser.user_id,
-      });
+      let runId = existingRunId;
+      if (!runId) {
+        const run = await createTestRun({
+          test_case_id: tc.id,
+          test_plan_id: tc.test_plan_id,
+          project_id: tc.project_id,
+          owner_id: currentUser.user_id,
+          tested_by_id: currentUser.user_id,
+          assigned_to_id: currentUser.user_id,
+        });
+        runId = run.id;
+      }
+      if (!runId) throw new Error("Run ID is missing.");
 
-      if (!run?.id) throw new Error("Run ID is missing.");
+      let resultId: string | undefined;
+      if (existingRunId) {
+        try {
+          const planRuns = await getTestRunsByPlan(String(tc.test_plan_id));
+          const existingRun = planRuns?.test_runs?.find((run) => run.id === existingRunId);
+          if (!existingRun) {
+            return {
+              runId,
+              failedUploads: [],
+              error: new Error("Could not find the existing test run to resume."),
+            };
+          }
+          resultId = existingRun.latest_result_id;
+        } catch (error) {
+          return {
+            runId,
+            failedUploads: [],
+            error: error instanceof Error ? error : new Error(String(error)),
+          };
+        }
+      }
 
-      const response = await executeTestRun(run.id, {
-        test_run_id: run.id,
-        result_state: status,
-        actual_result: resultText,
-        // snapshot of the description with the steps the tester ticked, as the inbox view does
-        expected_result: tc.description
-          ? applyChecklistState(
-              tc.description,
-              readChecklistState(descriptionChecklistKey(currentUser.user_id, tc.id), tc.description),
-            )
-          : tc.description,
-        environment_id: tc.environment_id,
-        tested_on: new Date().toISOString(),
-        is_closed: false,
-      });
-      if (response.error || !response.response.ok) {
-        throw new Error(`Failed to save test result (${response.response.status})`);
+      if (!resultId) {
+        try {
+          const response = await executeTestRun(runId, {
+            test_run_id: runId,
+            result_state: draft.status,
+            actual_result: draft.resultText,
+            expected_result: draft.expectedResult,
+            environment_id: draft.environmentId,
+            tested_on: draft.testedOn,
+            is_closed: false,
+          });
+          if (response.error || !response.response?.ok) {
+            return {
+              runId,
+              failedUploads: [],
+              error: new Error(
+                `Failed to save test result${response.response?.status ? ` (${response.response.status})` : ""}`,
+              ),
+            };
+          }
+          resultId = response.data?.result_id;
+        } catch (error) {
+          return {
+            runId,
+            failedUploads: [],
+            error: error instanceof Error ? error : new Error(String(error)),
+          };
+        }
       }
 
       // Upload attachments once the result exists. The result is already saved at this
       // point, so report failed uploads separately instead of failing the whole record.
-      const files = sheetAttachments[rowKey(tc)] ?? [];
       const failedUploads: string[] = [];
-      if (files.length > 0) {
-        const resultId = response.data?.result_id;
-        for (const file of files) {
-          try {
-            if (!resultId) throw new Error("Missing result_id");
-            await uploadTestRunAttachment(resultId, file);
-          } catch {
-            failedUploads.push(file.name);
-          }
+      for (const file of draft.attachments) {
+        try {
+          if (!resultId) throw new Error("Missing result_id");
+          await uploadTestRunAttachment(resultId, file);
+        } catch {
+          failedUploads.push(file.name);
         }
       }
 
-      return { failedUploads };
+      return { runId, failedUploads };
     },
-    onSuccess: ({ failedUploads }, variables) => {
+    onSuccess: (outcome, variables) => {
+      if (outcome.error) {
+        const key = rowKey(variables.tc);
+        setPendingExecutions((prev) => ({
+          ...prev,
+          [key]: { runId: outcome.runId, draft: variables.draft },
+        }));
+        toaster.create({
+          title: t("test_cases.toast.error", "Error"),
+          description: t(
+            "test_cases.sheet_view.toast.recovery_error",
+            "Could not confirm the result for run {{runId}}. Use Resume existing run to check it before retrying.",
+            { runId: outcome.runId },
+          ),
+          type: "error",
+        });
+        return;
+      }
+
+      const { failedUploads } = outcome;
       toaster.create({
         title: t("test_cases.toast.success", "Success"),
         description: t("test_cases.sheet_view.toast.success_desc", "Test result recorded via Sheet View"),
@@ -390,8 +467,13 @@ export function SheetView({
       }
       if (variables.tc.id) {
         const key = rowKey(variables.tc);
+        setPendingExecutions((prev) => {
+          const next = { ...prev };
+          delete next[key];
+          return next;
+        });
         setSheetResults((prev) =>
-          (prev[key] ?? "") === variables.resultText
+          (prev[key] ?? "") === variables.draft.resultText
             ? { ...prev, [key]: "" }
             : prev,
         );
@@ -415,6 +497,33 @@ export function SheetView({
       });
     },
   });
+
+  const recordSheetResult = (
+    tc: AssignedTestCase,
+    status: "passed" | "failed",
+    resultText: string,
+  ) => {
+    const key = rowKey(tc);
+    const pendingExecution = pendingExecutions[key];
+    const draft = pendingExecution?.draft ?? {
+      status,
+      resultText,
+      expectedResult: tc.description && tc.id && currentUser?.user_id
+        ? applyChecklistState(
+            tc.description,
+            readChecklistState(descriptionChecklistKey(currentUser?.user_id, tc.id), tc.description),
+          )
+        : tc.description,
+      environmentId: tc.environment_id,
+      testedOn: new Date().toISOString(),
+      attachments: sheetAttachments[key] ?? [],
+    };
+    executeSheetMutation.mutate({
+      tc,
+      draft,
+      runId: pendingExecution?.runId,
+    });
+  };
 
   if (isPending) {
     return (
@@ -588,7 +697,9 @@ export function SheetView({
                     onResultChange={(result) => setRowResult(rowKey(tc), result)}
                     attachments={sheetAttachments[rowKey(tc)] ?? []}
                     onAttachmentsChange={(files) => tc.id && setRowAttachments(rowKey(tc), files)}
+                    pendingExecution={pendingExecutions[rowKey(tc)]}
                     onViewDetails={() => setSelectedTestCaseForDetails(tc)}
+                    onRecord={(status, resultText) => recordSheetResult(tc, status, resultText)}
                     executeMutation={executeSheetMutation}
                   />
                 );
@@ -807,7 +918,9 @@ interface TestCaseRowProps {
   onResultChange: (result: string) => void;
   attachments: File[];
   onAttachmentsChange: (files: File[]) => void;
+  pendingExecution?: PendingSheetExecution;
   onViewDetails: () => void;
+  onRecord: (status: "passed" | "failed", resultText: string) => void;
   executeMutation: any;
 }
 
@@ -825,7 +938,9 @@ const TestCaseRow = React.forwardRef<HTMLTableRowElement, TestCaseRowProps>(
       onResultChange,
       attachments,
       onAttachmentsChange,
+      pendingExecution,
       onViewDetails,
+      onRecord,
       executeMutation,
     },
     ref
@@ -938,7 +1053,8 @@ const TestCaseRow = React.forwardRef<HTMLTableRowElement, TestCaseRowProps>(
           <select
             style={selectStyle}
             value={sheetStatuses[rowKey(tc)] || ""}
-            disabled={locked}
+            disabled={locked || Boolean(pendingExecution)}
+            aria-label={t("test_cases.column.status", "Status")}
             title={locked ? lockedReason : undefined}
             onChange={(e: React.ChangeEvent<HTMLSelectElement>) =>
               setSheetStatuses({
@@ -962,7 +1078,7 @@ const TestCaseRow = React.forwardRef<HTMLTableRowElement, TestCaseRowProps>(
             aria-required="true"
             value={resultText}
             onChange={(e) => onResultChange(e.target.value)}
-            disabled={locked}
+            disabled={locked || Boolean(pendingExecution)}
             rows={2}
             minH="42px"
             p={1.5}
@@ -998,7 +1114,7 @@ const TestCaseRow = React.forwardRef<HTMLTableRowElement, TestCaseRowProps>(
               colorPalette="brand"
               h="18px"
               px={1}
-              disabled={locked}
+              disabled={locked || Boolean(pendingExecution)}
               onClick={() => attachmentInputRef.current?.click()}
             >
               <IconPaperclip size={12} />
@@ -1027,6 +1143,7 @@ const TestCaseRow = React.forwardRef<HTMLTableRowElement, TestCaseRowProps>(
                   px={0}
                   aria-label={t("test_cases.sheet_view.clear_attachments", "Remove attachments")}
                   title={t("test_cases.sheet_view.clear_attachments", "Remove attachments")}
+                  disabled={Boolean(pendingExecution)}
                   onClick={() => onAttachmentsChange([])}
                 >
                   <IconX size={12} />
@@ -1041,18 +1158,33 @@ const TestCaseRow = React.forwardRef<HTMLTableRowElement, TestCaseRowProps>(
           <Button
             size="2xs"
             colorPalette="brand"
-            disabled={locked || !sheetStatuses[rowKey(tc)] || !hasResultText}
-            title={locked ? lockedReason : undefined}
+            disabled={
+              (locked && !pendingExecution) ||
+              (!pendingExecution && (!sheetStatuses[rowKey(tc)] || !hasResultText))
+            }
+            title={locked && !pendingExecution ? lockedReason : undefined}
             loading={executeMutation.isPending}
             onClick={() => {
-              const chosenStatus = sheetStatuses[rowKey(tc)];
-              if (chosenStatus) {
-                executeMutation.mutate({ tc, status: chosenStatus, resultText });
+              const status = pendingExecution?.draft.status ?? sheetStatuses[rowKey(tc)];
+              const draftResult = pendingExecution?.draft.resultText ?? resultText;
+              if (status) {
+                onRecord(status, draftResult);
               }
             }}
           >
-            {t("test_cases.sheet_view.record", "Record")}
+            {pendingExecution
+              ? t("test_cases.sheet_view.resume_run", "Resume existing run")
+              : t("test_cases.sheet_view.record", "Record")}
           </Button>
+          {pendingExecution && (
+            <Text role="status" fontSize="2xs" color="fg.error" mt={1} wordBreak="break-all">
+              {t(
+                "test_cases.sheet_view.run_recovery_pending",
+                "Run {{runId}} needs confirmation. Resume to check its saved result or retry it.",
+                { runId: pendingExecution.runId },
+              )}
+            </Text>
+          )}
         </Table.Cell>
       </Table.Row>
     );

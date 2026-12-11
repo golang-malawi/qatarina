@@ -23,6 +23,9 @@ export async function getTestRunsByPlan(testPlanID: string) {
   const res = await apiClient.request("get", "/v1/test-plans/{testPlanID}/test-runs", {
     params: { path: { testPlanID } },
   });
+  if (res.error) {
+    throw new Error(res.error.detail || "Failed to fetch test runs");
+  }
   return res.data;
 }
 
