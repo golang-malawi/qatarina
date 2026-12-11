@@ -62,6 +62,7 @@
   "test_cases.sheet_view.not_specified": "Not specified",
   "test_cases.sheet_view.no_run": "NO RUN",
   "test_cases.sheet_view.status_placeholder": "Status...",
+  "test_cases.sheet_view.result_label": "Observed behaviour (result)",
   "test_cases.sheet_view.comments_placeholder": "Comments...",
   "test_cases.sheet_view.record": "Record",
   "test_cases.sheet_view.filter.contains": "Contains...",

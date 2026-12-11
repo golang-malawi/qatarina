@@ -130,6 +130,7 @@ function TestPlanTestRunsPage() {
         run.code,
         run.test_case_title,
         run.actual_result,
+        run.notes,
         run.executed_by,
         run.result_state,
       ]
@@ -410,6 +411,14 @@ function TestPlanTestRunsPage() {
                         }
                       />
                     </Grid>
+
+                    {run.notes?.trim() && (
+                      <DetailItem
+                        label={t("test_plans.detail.notes")}
+                        value={run.notes}
+                        markdown
+                      />
+                    )}
 
                     <Separator />
 

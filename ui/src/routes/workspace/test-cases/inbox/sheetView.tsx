@@ -313,12 +313,12 @@ export function SheetView({
     mutationFn: async ({
       tc,
       status,
+      resultText,
     }: {
       tc: components["schemas"]["schema.AssignedTestCase"];
       status: "passed" | "failed";
+      resultText: string;
     }) => {
-      const resultText = sheetResults[rowKey(tc)] ?? "";
-
       if (!tc.id) throw new Error("Test case ID is missing.");
       if (!resultText.trim()) throw new Error("Observed behaviour (result) is required.");
       if (isLocked(tc)) throw new Error("Draft and closed test cases, and test cases of closed test plans, can't be recorded.");
@@ -353,6 +353,9 @@ export function SheetView({
         tested_on: new Date().toISOString(),
         is_closed: false,
       });
+      if (response.error || !response.response.ok) {
+        throw new Error(`Failed to save test result (${response.response.status})`);
+      }
 
       // Upload attachments once the result exists. The result is already saved at this
       // point, so report failed uploads separately instead of failing the whole record.
@@ -386,7 +389,12 @@ export function SheetView({
         });
       }
       if (variables.tc.id) {
-        setRowResult(rowKey(variables.tc), "");
+        const key = rowKey(variables.tc);
+        setSheetResults((prev) =>
+          (prev[key] ?? "") === variables.resultText
+            ? { ...prev, [key]: "" }
+            : prev,
+        );
         setRowAttachments(rowKey(variables.tc), []);
       }
       queryClient.invalidateQueries({ queryKey: ["testCases", "inbox"] });
@@ -509,6 +517,7 @@ export function SheetView({
                   onChange={(e) => setColumnFilter("title", e.target.value)}
                 />
               </Table.ColumnHeader>
+              <Table.ColumnHeader py={1} px={1} />
               <Table.ColumnHeader py={1} px={1}>
                 <select
                   style={filterSelectStyle}
@@ -948,8 +957,8 @@ const TestCaseRow = React.forwardRef<HTMLTableRowElement, TestCaseRowProps>(
         <Table.Cell border="1px solid" borderColor="border" p={1}>
           <Textarea
             size="xs"
-            placeholder="Observed behaviour (result)"
-            aria-label="Observed behaviour (result)"
+            placeholder={t("test_cases.sheet_view.result_label", "Observed behaviour (result)")}
+            aria-label={t("test_cases.sheet_view.result_label", "Observed behaviour (result)")}
             aria-required="true"
             value={resultText}
             onChange={(e) => onResultChange(e.target.value)}
@@ -1038,7 +1047,7 @@ const TestCaseRow = React.forwardRef<HTMLTableRowElement, TestCaseRowProps>(
             onClick={() => {
               const chosenStatus = sheetStatuses[rowKey(tc)];
               if (chosenStatus) {
-                executeMutation.mutate({ tc, status: chosenStatus });
+                executeMutation.mutate({ tc, status: chosenStatus, resultText });
               }
             }}
           >
