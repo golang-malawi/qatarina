@@ -6,6 +6,7 @@ import (
 
 	"github.com/golang-malawi/qatarina/internal/database/dbsqlc"
 	"github.com/golang-malawi/qatarina/internal/schema"
+	"github.com/golang-malawi/qatarina/internal/services"
 	"github.com/golang-malawi/qatarina/internal/validation"
 	"github.com/google/uuid"
 	"github.com/mark3labs/mcp-go/mcp"
@@ -77,16 +78,27 @@ func (s *Server) assignTestCases(ctx context.Context, req mcp.CallToolRequest) (
 	if err := req.BindArguments(&request); err != nil {
 		return mcp.NewToolResultError(fmt.Sprintf("invalid arguments: %v", err)), nil
 	}
+	// The tool only offers planned_tests, whose testers are checked below; selecting
+	// every test case would skip that check
+	request.AllTestCases = nil
+	if len(request.PlannedTests) == 0 {
+		return mcp.NewToolResultError("planned_tests must not be empty"), nil
+	}
 	if errs := validation.ValidateStruct(request); errs != nil {
 		return mcp.NewToolResultError(errs.Error()), nil
 	}
 
+	// The test cases and testers are checked against the project below, so
+	// editing this project is all the access the assignment needs
+	if errResult := s.authorizeProject(ctx, request.ProjectID, services.PermTestPlanUpdate); errResult != nil {
+		return errResult, nil
+	}
+	if errResult := s.checkInProject(ctx, services.ResourceTestPlan, request.PlanID, request.ProjectID); errResult != nil {
+		return errResult, nil
+	}
 	testPlan, err := s.testPlanService.GetOneTestPlan(ctx, request.PlanID)
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
-	}
-	if int64(testPlan.ProjectID) != request.ProjectID {
-		return mcp.NewToolResultError(fmt.Sprintf("test plan %d belongs to project %d, not project %d", request.PlanID, testPlan.ProjectID, request.ProjectID)), nil
 	}
 	if testPlan.IsComplete || testPlan.IsLocked {
 		return mcp.NewToolResultError(fmt.Sprintf("test plan %d is complete or locked and cannot receive new assignments", request.PlanID)), nil

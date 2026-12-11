@@ -12,6 +12,8 @@ import { useTestersQuery, useDeleteTesterMutation } from "@/services/TesterServi
 import ErrorAlert from "@/components/ui/error-alert";
 import { toaster } from "@/components/ui/toaster";
 import { useTranslation } from "react-i18next";
+import { useAuth } from "@/hooks/isLoggedIn";
+import { useGetUserQuery } from "@/services/UserService";
 
 export const Route = createFileRoute("/workspace/testers/")({
   component: ListTesters,
@@ -21,6 +23,14 @@ function ListTesters() {
   const { t } = useTranslation();
   const { data, isPending, isError, error, refetch } = useTestersQuery();
   const deleteMutation = useDeleteTesterMutation();
+  const { user: loggedInUser } = useAuth();
+  const { data: loggedInUserProfile } = useGetUserQuery(
+    loggedInUser?.user_id?.toString() || "",
+    { enabled: !!loggedInUser?.user_id },
+  );
+  // Deleting here removes the tester from every project, so only super
+  // admins may; project admins remove testers from a project's Testers page
+  const isSuperAdmin = loggedInUserProfile?.is_super_admin === true;
 
   const testers = data?.testers ?? [];
 
@@ -86,13 +96,15 @@ function ListTesters() {
                           {t("testers.actions.view")}
                         </Link>
                       </Button>
-                      <Button
-                        colorPalette="danger"
-                        onClick={() => handleDelete(tester.user_id!)}
-                        size="sm"
-                      >
-                        {t("testers.actions.delete")}
-                      </Button>
+                      {isSuperAdmin && (
+                        <Button
+                          colorPalette="danger"
+                          onClick={() => handleDelete(tester.user_id!)}
+                          size="sm"
+                        >
+                          {t("testers.actions.delete")}
+                        </Button>
+                      )}
                     </Flex>
                   </Table.Cell>
                 </Table.Row>

@@ -11,6 +11,7 @@ import {
 } from "@chakra-ui/react";
 import { useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { useTranslation } from "react-i18next";
+import { useProjectAccess } from "@/hooks/useProjectAccess";
 import {
   LuArrowUp,
   LuChevronDown,
@@ -211,6 +212,9 @@ function CommentItem({
   const hasReplies = repliesArray.length > 0;
   const formattedDate = formatCommentDate(comment.created_at);
   const isOwn = !!user?.user_id && comment.user_id === user.user_id;
+  // Commenting, reacting and converting take the editor role
+  const { can } = useProjectAccess(Route.useParams().projectId);
+  const canComment = can("comment.create");
   const isEdited =
     !!comment.created_at && !!comment.updated_at && comment.updated_at !== comment.created_at;
 
@@ -271,8 +275,9 @@ function CommentItem({
         )}
 
         <HStack gap={2} mt={2} wrap="wrap" hidden={isEditing}>
-          <ReactButton onReact={handleReact} />
+          {canComment && <ReactButton onReact={handleReact} />}
           <Button
+            hidden={!canComment}
             size="2xs"
             variant="subtle"
             colorPalette="brand"
@@ -289,12 +294,13 @@ function CommentItem({
             colorPalette="green"
             borderRadius="full"
             px={2.5}
+            hidden={!can("test_case.create")}
             onClick={() => comment.content && handleConvert(comment.content)}
           >
             <LuFilePlus />
             {t("test_plans.comments.convert", "Convert to Test Case")}
           </Button>
-          {isOwn && (
+          {isOwn && canComment && (
             <Button
               size="2xs"
               variant="subtle"
@@ -307,6 +313,8 @@ function CommentItem({
               {t("test_plans.comments.edit", "Edit")}
             </Button>
           )}
+          {/* Commenters delete their own comments; comment.moderate removes any */}
+          {((isOwn && canComment) || can("comment.moderate")) && (
           <ConfirmDialog
             trigger={
               <Button size="2xs" variant="subtle" colorPalette="red" borderRadius="full" px={2.5}>
@@ -322,6 +330,7 @@ function CommentItem({
             confirmLabel={t("test_plans.comments.delete", "Delete")}
             onConfirm={() => (comment.id ? handleDelete(comment.id) : undefined)}
           />
+          )}
           {hasReplies && (
             <Button
               size="2xs"
@@ -375,6 +384,7 @@ function TestPlanComments() {
   const { t } = useTranslation();
   const { user } = useAuth();
   const { projectId, testPlanID } = Route.useParams();
+  const canComment = useProjectAccess(projectId).can("comment.create");
 
   const numericTestPlanId = Number(testPlanID);
   const { data, refetch, fetchNextPage, hasNextPage, isFetchingNextPage, isPending } =
@@ -481,7 +491,15 @@ function TestPlanComments() {
         </Flex>
 
         {/* Composer sits above the comments since the newest ones are shown first */}
-        <Box ref={composerRef} px={5} py={4} borderBottomWidth="1px" borderColor="border.subtle" bg="bg.subtle">
+        <Box
+          ref={composerRef}
+          px={5}
+          py={4}
+          borderBottomWidth="1px"
+          borderColor="border.subtle"
+          bg="bg.subtle"
+          hidden={!canComment}
+        >
           <Composer
             testPlanId={numericTestPlanId}
             onSubmit={handleAdd}

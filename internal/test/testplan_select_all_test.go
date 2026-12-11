@@ -43,6 +43,7 @@ func newSelectAllFixture(t *testing.T, db *sql.DB) selectAllFixture {
 			db.Exec(`DELETE FROM test_cases WHERE id = $1`, id)
 		}
 		db.Exec(`DELETE FROM projects WHERE id = ANY($1::int[])`, pqIntArray(projectIDs...))
+		db.Exec(`DELETE FROM orgs WHERE created_by_id = ANY($1::int[])`, pqIntArray(userIDs...))
 		db.Exec(`DELETE FROM users WHERE id = ANY($1::int[])`, pqIntArray(userIDs...))
 	})
 
@@ -65,8 +66,15 @@ func newSelectAllFixture(t *testing.T, db *sql.DB) selectAllFixture {
 	newProject := func(title string) int64 {
 		var id int64
 		err := db.QueryRow(
-			`INSERT INTO projects (title, description, owner_user_id, created_at, updated_at)
-			 VALUES ($1, 'select all fixture', $2, NOW(), NOW()) RETURNING id`,
+			`WITH org AS (
+			   -- Every project belongs to an organization: the owner's personal one
+			   INSERT INTO orgs (name, created_by_id, created_at, updated_at, is_personal)
+			   VALUES ('Fixture', $2, NOW(), NOW(), TRUE)
+			   ON CONFLICT (created_by_id) WHERE is_personal DO UPDATE SET updated_at = NOW()
+			   RETURNING id
+			 )
+			 INSERT INTO projects (title, description, owner_user_id, created_at, updated_at, org_id)
+			 VALUES ($1, 'select all fixture', $2, NOW(), NOW(), (SELECT id FROM org)) RETURNING id`,
 			title, tester1,
 		).Scan(&id)
 		if err != nil {

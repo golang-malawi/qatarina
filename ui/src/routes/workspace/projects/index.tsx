@@ -20,6 +20,7 @@ import {
 import {
   IconFolder,
   IconLink,
+  IconLock,
   IconPlus,
   IconSearch,
   IconTrash,
@@ -46,6 +47,7 @@ type ProjectRecord = {
   trello_url?: string;
   monday_url?: string;
   is_active?: boolean;
+  is_public?: boolean;
   updated_at?: string;
   environments?: {
     name: string;
@@ -230,6 +232,7 @@ function ProjectsPage() {
             const hasId = Boolean(record.id);
             const title = record.title || t("projects.untitled");
             const isActive = record.is_active ?? true;
+            const isPrivate = record.is_public === false;
             const integrations = [
               record.website_url,
               record.github_url,
@@ -250,9 +253,19 @@ function ProjectsPage() {
                   <Stack gap={4}>
                     <Flex justify="space-between" align="start" gap={3}>
                       <Stack gap={1}>
-                        <Heading size="md" color="fg.heading">
-                          {title}
-                        </Heading>
+                        <HStack gap={2}>
+                          <Heading size="md" color="fg.heading">
+                            {title}
+                          </Heading>
+                          {isPrivate && (
+                            <Icon
+                              as={IconLock}
+                              boxSize="4"
+                              color="fg.subtle"
+                              aria-label={t("access.visibility.private")}
+                            />
+                          )}
+                        </HStack>
                         <Text color="fg.subtle" fontSize="sm">
                           {record.description || t("projects.no_description")}
                         </Text>

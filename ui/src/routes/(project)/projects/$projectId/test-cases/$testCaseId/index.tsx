@@ -26,6 +26,7 @@ import {
 import { useProjectTestersQuery } from "@/services/TesterService";
 import { toaster } from "@/components/ui/toaster";
 import { useTranslation } from "react-i18next";
+import { useProjectAccess } from "@/hooks/useProjectAccess";
 import { MarkdownChecklist } from "@/components/MarkdownChecklist";
 import { useChecklistState } from "@/lib/markdown-checklist";
 import { preconditionsChecklistKey } from "@/lib/preconditions-checklist";
@@ -44,6 +45,8 @@ export const Route = createFileRoute(
 
 function ViewTestCase() {
   const { projectId, testCaseId } = Route.useParams();
+  // Branching and assigning take the editor role
+  const { can } = useProjectAccess(projectId);
   const search = Route.useSearch();
   const navigate = useNavigate();
   const { t } = useTranslation();
@@ -138,7 +141,7 @@ function ViewTestCase() {
           </Box>
 
           {/* Action Buttons */}
-          <Flex gap={2}>
+          <Flex gap={2} display={can("test_case.create") ? "flex" : "none"}>
             <Button
               size="sm"
               colorPalette="brand"
@@ -392,7 +395,7 @@ function ViewTestCase() {
             )}
 
             {/* ASSIGN CTA */}
-            <Box>
+            <Box display={can("test_plan.update") ? undefined : "none"}>
               <Button
                 mt={2}
                 size="sm"

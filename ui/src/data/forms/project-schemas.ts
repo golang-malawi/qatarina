@@ -8,6 +8,8 @@ export const projectCreationSchema = z.object({
   description: z.string().min(10, 'Description must be at least 10 characters'),
   version: z.string().min(1, 'Version is required'),
   website_url: z.string().url('Must be a valid URL').optional().or(z.literal('')),
+  visibility: z.enum(['public', 'private']).default('public'),
+  org_id: z.string().optional(),
   environments: z.array(environmentSchema).optional(),
 });
 

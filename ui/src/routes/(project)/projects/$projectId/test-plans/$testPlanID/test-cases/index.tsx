@@ -47,6 +47,7 @@ import {
   type PriorityLevel,
 } from "@/common/constants/priority";
 import { useTranslation } from "react-i18next";
+import { useProjectAccess } from "@/hooks/useProjectAccess";
 
 type TestCaseItem = components["schemas"]["schema.TestCaseResponse"] & {
   assigned_tester_ids?: number[];
@@ -80,6 +81,10 @@ function TestPlanTestCasesPage() {
   };
   // A closed test plan is locked: testers and urgency cannot change until it is reopened
   const isLocked = Boolean(testPlanQuery.data?.is_locked);
+  // Assigning testers and changing urgency take the editor role
+  const { can } = useProjectAccess(projectId);
+  const canUpdatePlan = can("test_plan.update");
+  const readOnly = isLocked || !canUpdatePlan;
 
   const {
     data: testCasesResult,
@@ -227,15 +232,17 @@ function TestPlanTestCasesPage() {
               </HStack>
             </Stack>
 
-            <AssignTesterDialog
-              users={testers}
-              buttonText={t("test_plans.assign_visible")}
-              buttonIcon={IconUserPlus}
-              onAssign={(ids) => performAssignment(ids, filteredCases)}
-              disabled={isLocked || filteredCases.length === 0}
-              projectId={projectId}   
-              navigate={navigate}
-            />
+            {canUpdatePlan && (
+              <AssignTesterDialog
+                users={testers}
+                buttonText={t("test_plans.assign_visible")}
+                buttonIcon={IconUserPlus}
+                onAssign={(ids) => performAssignment(ids, filteredCases)}
+                disabled={isLocked || filteredCases.length === 0}
+                projectId={projectId}
+                navigate={navigate}
+              />
+            )}
           </Flex>
         </Card.Body>
       </Card.Root>
@@ -320,7 +327,7 @@ function TestPlanTestCasesPage() {
                           <NativeSelect.Root
                             size="sm"
                             width="36"
-                            disabled={isLocked || updatingUrgencyFor === testCase.id}
+                            disabled={readOnly || updatingUrgencyFor === testCase.id}
                           >
                             <NativeSelect.Field
                               aria-label="Urgency"
@@ -341,16 +348,18 @@ function TestPlanTestCasesPage() {
                             <NativeSelect.Indicator />
                           </NativeSelect.Root>
                         )}
-                        <AssignTesterDialog
-                          users={testers}
-                          buttonText={t("test_plans.assign_tester")}
-                          buttonVariant="outline"
-                          buttonIcon={IconUserPlus}
-                          onAssign={(ids) => performAssignment(ids, [testCase])}
-                          disabled={isLocked}
-                          projectId={projectId}
-                          navigate={navigate}
-                        />
+                        {canUpdatePlan && (
+                          <AssignTesterDialog
+                            users={testers}
+                            buttonText={t("test_plans.assign_tester")}
+                            buttonVariant="outline"
+                            buttonIcon={IconUserPlus}
+                            onAssign={(ids) => performAssignment(ids, [testCase])}
+                            disabled={isLocked}
+                            projectId={projectId}
+                            navigate={navigate}
+                          />
+                        )}
                       </HStack>
                     </Flex>
 

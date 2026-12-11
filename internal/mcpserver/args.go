@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/golang-malawi/qatarina/internal/database/dbsqlc"
+	"github.com/golang-malawi/qatarina/internal/services"
 	"github.com/google/uuid"
 	"github.com/mark3labs/mcp-go/mcp"
 )
@@ -126,8 +127,12 @@ func matchesAny(query string, fields ...string) bool {
 	return false
 }
 
-// loadProject checks the project exists, returning a tool error otherwise.
-func (s *Server) loadProject(ctx context.Context, projectID int64) (*dbsqlc.Project, *mcp.CallToolResult) {
+// loadProject loads a project the caller has perm on, returning a tool error
+// otherwise. Tools that only need the check use authorizeProject.
+func (s *Server) loadProject(ctx context.Context, projectID int64, perm services.Permission) (*dbsqlc.Project, *mcp.CallToolResult) {
+	if errResult := s.authorizeProject(ctx, projectID, perm); errResult != nil {
+		return nil, errResult
+	}
 	project, err := s.projectService.FindByID(ctx, projectID)
 	if err != nil {
 		return nil, lookupError("project", projectID, err)
