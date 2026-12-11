@@ -12,6 +12,7 @@ import {
   Wrap,
   WrapItem,
 } from "@chakra-ui/react";
+import type { components } from "@/lib/api/v1";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { useTranslation } from "react-i18next";
@@ -22,17 +23,19 @@ import {
   preconditionsChecklistKey,
 } from "@/lib/preconditions-checklist";
 
-// The fields the drawer shows. Inbox rows and plain test cases both fit this shape.
-export type TestCaseDetails = {
-  id?: string;
-  code?: string;
-  title?: string;
-  kind?: string;
-  status?: string;
-  priority?: string;
-  tags?: string[];
-  preconditions?: string;
-  description?: string;
+// Expected result is not part of the standalone test-case response.
+export type TestCaseDetails = Pick<
+  components["schemas"]["schema.TestCaseResponse"],
+  | "id"
+  | "code"
+  | "title"
+  | "kind"
+  | "status"
+  | "priority"
+  | "tags"
+  | "preconditions"
+  | "description"
+> & {
   expected_result?: string;
 };
 
@@ -40,6 +43,9 @@ interface TestCaseDetailsDrawerProps {
   testCase?: TestCaseDetails | null;
   projectName?: string;
   environmentName?: string;
+  environmentLabel?: string;
+  showEnvironmentWhenUnavailable?: boolean;
+  expectedResultUnavailable?: boolean;
   onClose: () => void;
   isLoading?: boolean;
   isError?: boolean;
@@ -111,6 +117,9 @@ export function TestCaseDetailsDrawer({
   testCase,
   projectName,
   environmentName,
+  environmentLabel,
+  showEnvironmentWhenUnavailable = true,
+  expectedResultUnavailable = false,
   onClose,
   isLoading = false,
   isError = false,
@@ -215,19 +224,22 @@ export function TestCaseDetailsDrawer({
                       </Text>
                     </Box>
 
-                    <Box>
-                      <Text fontWeight="bold" fontSize="xs" color="fg.muted">
-                        {t(
-                          isCurrentTestCase
-                            ? "test_cases.sheet_view.case_environment"
-                            : "test_cases.column.environment",
-                          isCurrentTestCase ? "Test Case Environment" : "ENVIRONMENT",
-                        ).toUpperCase()}
-                      </Text>
-                      <Text fontSize="sm" color="fg">
-                        {environmentName ?? t("test_cases.sheet_view.not_specified", "Not specified")}
-                      </Text>
-                    </Box>
+                    {(environmentName !== undefined || showEnvironmentWhenUnavailable) && (
+                      <Box>
+                        <Text fontWeight="bold" fontSize="xs" color="fg.muted">
+                          {(environmentLabel ??
+                            t(
+                              isCurrentTestCase
+                                ? "test_cases.sheet_view.case_environment"
+                                : "test_cases.column.environment",
+                              isCurrentTestCase ? "Test Case Environment" : "ENVIRONMENT",
+                            )).toUpperCase()}
+                        </Text>
+                        <Text fontSize="sm" color="fg">
+                          {environmentName ?? t("test_cases.sheet_view.not_specified", "Not specified")}
+                        </Text>
+                      </Box>
+                    )}
 
                     {testCase.status && (
                       <Box>
@@ -316,16 +328,27 @@ export function TestCaseDetailsDrawer({
                   </Box>
 
                   {/* Expected Result with Markdown Support */}
-                  {testCase.expected_result && (
+                  {(testCase.expected_result !== undefined || expectedResultUnavailable) && (
                     <Box>
                       <FieldLabel>
                         {t("test_cases.details.expected_result", "EXPECTED RESULT")}
                       </FieldLabel>
-                      <Box color="fg" fontSize="sm">
-                        <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                          {testCase.expected_result}
-                        </ReactMarkdown>
-                      </Box>
+                      {testCase.expected_result ? (
+                        <Box color="fg" fontSize="sm">
+                          <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                            {testCase.expected_result}
+                          </ReactMarkdown>
+                        </Box>
+                      ) : (
+                        <Text fontSize="sm" color="fg.muted">
+                          {testCase.expected_result !== undefined
+                            ? t("test_cases.details.expected_result_not_specified", "Not specified")
+                            : t(
+                                "test_cases.details.expected_result_unavailable",
+                                "Unavailable from the current test case endpoint",
+                              )}
+                        </Text>
+                      )}
                     </Box>
                   )}
                 </>

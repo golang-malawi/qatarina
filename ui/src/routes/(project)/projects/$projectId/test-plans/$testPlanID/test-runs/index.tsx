@@ -43,6 +43,7 @@ import { MarkdownChecklist } from "@/components/MarkdownChecklist";
 import { TestCaseDetailsDrawer } from "@/components/TestCaseDetailsDrawer";
 import { findTestCaseByIdQueryOptions } from "@/data/queries/test-cases";
 import { useProjectQuery } from "@/services/ProjectService";
+import { useTestPlanQuery } from "@/services/TestPlanService";
 import type { components } from "@/lib/api/v1";
 import { formatHumanDateTime } from "@/lib/date-time";
 import {
@@ -56,11 +57,13 @@ import { invalidateTestPlanProgress } from "@/services/TestPlanService";
 import $api from "@/lib/api/query";
 import { useTranslation } from "react-i18next";
 import { useProjectAccess } from "@/hooks/useProjectAccess";
+import { useAuth } from "@/hooks/isLoggedIn";
 
 type TestRunItem = components["schemas"]["schema.TestRunResponse"] & {
   latest_result_id?: string;
   attachment_count?: number;
 };
+type TestPlanData = components["schemas"]["schema.TestPlanResponseItem"];
 type ResultFilter = "all" | "passed" | "failed" | "pending";
 // Awaiting review: a result was recorded but the plan owner has not closed the run yet
 type ReviewFilter = "all" | "awaiting" | "reviewed";
@@ -114,6 +117,9 @@ function TestPlanTestRunsPage() {
   // The run whose test case is open in the details drawer
   const [detailsRun, setDetailsRun] = useState<TestRunItem | null>(null);
   const queryClient = useQueryClient();
+  const { data: testPlan } = useTestPlanQuery(testPlanID) as {
+    data: TestPlanData | undefined;
+  };
 
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ["testRuns", testPlanID],
@@ -127,18 +133,6 @@ function TestPlanTestRunsPage() {
     { params: { path: { projectID: projectId } } }
   );
   const environments = envData?.environments ?? [];
-  const { data: project } = useProjectQuery(projectId);
-
-  // The run only carries the test case's id and title, so the drawer loads the rest
-  const detailsTestCaseId = detailsRun?.test_case_id ?? "";
-  const {
-    data: detailsTestCase,
-    isLoading: isDetailsLoading,
-    isError: isDetailsError,
-  } = useQuery({
-    ...findTestCaseByIdQueryOptions(detailsTestCaseId),
-    enabled: detailsTestCaseId !== "",
-  });
 
   const allRuns = useMemo(() => {
     const runs = data?.test_runs;
@@ -472,20 +466,75 @@ function TestPlanTestRunsPage() {
         />
       )}
 
-      {detailsRun && (
-        <TestCaseDetailsDrawer
-          testCase={detailsTestCase}
-          isLoading={isDetailsLoading}
-          isError={isDetailsError}
-          projectName={project?.title}
-          environmentName={
-            environments.find((e) => e.id === detailsTestCase?.environment_id)?.name
+      {detailsRun?.test_case_id && (
+        <RunTestCaseDetailsDrawer
+          key={`${detailsRun.id}:${detailsRun.test_case_id}`}
+          testCaseId={detailsRun.test_case_id}
+          projectId={projectId}
+          planEnvironmentName={
+            testPlan?.environment_id !== undefined
+              ? environments.find((environment) => environment.id === testPlan.environment_id)?.name
+              : undefined
           }
-          isCurrentTestCase
           onClose={() => setDetailsRun(null)}
         />
       )}
     </Box>
+  );
+}
+
+function RunTestCaseDetailsDrawer({
+  testCaseId,
+  projectId,
+  planEnvironmentName,
+  onClose,
+}: {
+  testCaseId: string;
+  projectId: string;
+  planEnvironmentName?: string;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const { user } = useAuth();
+  const viewerId = user?.user_id;
+  const {
+    data: testCase,
+    isLoading,
+    isFetching,
+    isError,
+    isFetchedAfterMount,
+  } = useQuery({
+    ...findTestCaseByIdQueryOptions(testCaseId, viewerId),
+    enabled: viewerId !== undefined,
+    refetchOnMount: "always",
+  });
+  const { data: caseProject } = useProjectQuery(
+    testCase?.project_id !== undefined ? String(testCase.project_id) : projectId,
+  );
+  const hasAuthorizedTestCase =
+    viewerId !== undefined &&
+    isFetchedAfterMount &&
+    !isFetching &&
+    !isError &&
+    testCase !== undefined;
+
+  return (
+    <TestCaseDetailsDrawer
+      testCase={hasAuthorizedTestCase ? testCase : undefined}
+      isLoading={isLoading || isFetching || viewerId === undefined}
+      isError={isError || (isFetchedAfterMount && !testCase)}
+      projectName={
+        testCase?.project_id !== undefined && caseProject?.id === testCase.project_id
+          ? caseProject.title
+          : undefined
+      }
+      environmentName={planEnvironmentName}
+      environmentLabel={t("test_plans.detail.plan_environment", "Plan Environment")}
+      showEnvironmentWhenUnavailable={false}
+      expectedResultUnavailable
+      isCurrentTestCase
+      onClose={onClose}
+    />
   );
 }
 
