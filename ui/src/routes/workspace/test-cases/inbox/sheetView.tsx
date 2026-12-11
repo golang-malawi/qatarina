@@ -32,7 +32,11 @@ import { toaster } from "@/components/ui/toaster";
 import { useAuth } from "@/hooks/isLoggedIn";
 import { apiClient } from "@/lib/api/query";
 import { TestCaseDetailsDrawer } from "@/components/TestCaseDetailsDrawer";
-import { resetChecklistState } from "@/lib/markdown-checklist";
+import {
+  applyChecklistState,
+  readChecklistState,
+  resetChecklistState,
+} from "@/lib/markdown-checklist";
 import { descriptionChecklistKey } from "@/lib/preconditions-checklist";
 import { useTranslation } from "react-i18next";
 import { invalidateTestPlanProgress } from "@/services/TestPlanService";
@@ -289,6 +293,17 @@ export function SheetView({
         throw new Error("Project ID or Test Plan ID is missing.");
       }
 
+      const description = tc.description ?? "";
+      const expectedResult = tc.description
+        ? applyChecklistState(
+            description,
+            readChecklistState(
+              descriptionChecklistKey(currentUser.user_id, tc.id),
+              description,
+            ),
+          )
+        : tc.description;
+
       const run = await createTestRun({
         test_case_id: tc.id,
         test_plan_id: tc.test_plan_id,
@@ -305,7 +320,7 @@ export function SheetView({
         result_state: status,
         actual_result: resText,
         notes: noteText,
-        expected_result: tc.description,
+        expected_result: expectedResult,
         environment_id: tc.environment_id,
         tested_on: new Date().toISOString(),
         is_closed: false,

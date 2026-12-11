@@ -153,6 +153,9 @@ export const findTestCaseByIdQueryOptions = (id: string) =>
     queryKey: ["projectTestCases", id],
     queryFn: async (): Promise<AssignedTestCase> => {
       const res = await getTestCaseById(id);
+      if (!res.response.ok) {
+        throw new Error(`Failed to fetch test case ${id} (${res.response.status})`);
+      }
       return (res?.data ?? res) as AssignedTestCase;
     },
   });
