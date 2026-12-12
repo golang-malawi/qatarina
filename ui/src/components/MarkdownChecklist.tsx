@@ -52,6 +52,11 @@ const components: Components = {
     ),
 };
 
+const componentsWithoutImages: Components = {
+    ...components,
+    img: () => null,
+};
+
 // GitHub's markdown CSS (.wmde-markdown) relies on browser-default list bullets,
 // which Chakra's CSS reset removes, so restore them here
 const markdownCss = {
@@ -68,6 +73,7 @@ type MarkdownChecklistProps = {
   checked?: ChecklistState;
   onToggle?: (line: number, value: boolean) => void;
   onReset?: () => void;
+  disableImages?: boolean;
   /** Noun used in the progress counter, e.g. "3 of 5 steps checked" */
   itemLabel?: string;
 };
@@ -81,6 +87,7 @@ export function MarkdownChecklist({
   checked = {},
   onToggle,
   onReset,
+  disableImages = false,
   itemLabel = "steps",
 }: MarkdownChecklistProps) {
   const { resolvedTheme } = useTheme();
@@ -120,7 +127,10 @@ export function MarkdownChecklist({
       >
         <div className="wmde-markdown">
           <ChecklistContext.Provider value={ctx}>
-            <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
+            <ReactMarkdown
+              remarkPlugins={[remarkGfm]}
+              components={disableImages ? componentsWithoutImages : components}
+            >
               {markdown}
             </ReactMarkdown>
           </ChecklistContext.Provider>

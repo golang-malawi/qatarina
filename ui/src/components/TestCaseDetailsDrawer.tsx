@@ -13,7 +13,7 @@ import {
   WrapItem,
 } from "@chakra-ui/react";
 import type { components } from "@/lib/api/v1";
-import ReactMarkdown from "react-markdown";
+import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { useTranslation } from "react-i18next";
 import { MarkdownChecklist } from "@/components/MarkdownChecklist";
@@ -22,6 +22,8 @@ import {
   descriptionChecklistKey,
   preconditionsChecklistKey,
 } from "@/lib/preconditions-checklist";
+
+const componentsWithoutImages: Components = { img: () => null };
 
 // Expected result is not part of the standalone test-case response.
 export type TestCaseDetails = Pick<
@@ -62,11 +64,13 @@ function SharedChecklist({
   markdown,
   readOnly,
   itemLabel,
+  disableImages,
 }: {
   storageKey: string;
   markdown: string;
   readOnly?: boolean;
   itemLabel?: string;
+  disableImages?: boolean;
 }) {
   const checklist = useChecklistState(storageKey, markdown);
   return (
@@ -76,6 +80,7 @@ function SharedChecklist({
       onToggle={readOnly ? undefined : checklist.toggle}
       onReset={checklist.reset}
       itemLabel={itemLabel}
+      disableImages={disableImages}
     />
   );
 }
@@ -85,14 +90,22 @@ function Checklist({
   storageKey,
   readOnly,
   itemLabel,
+  disableImages,
 }: {
   markdown: string;
   storageKey?: string;
   readOnly?: boolean;
   itemLabel?: string;
+  disableImages?: boolean;
 }) {
   if (!storageKey) {
-    return <MarkdownChecklist markdown={markdown} itemLabel={itemLabel} />;
+    return (
+      <MarkdownChecklist
+        markdown={markdown}
+        itemLabel={itemLabel}
+        disableImages={disableImages}
+      />
+    );
   }
   return (
     <SharedChecklist
@@ -100,6 +113,7 @@ function Checklist({
       markdown={markdown}
       readOnly={readOnly}
       itemLabel={itemLabel}
+      disableImages={disableImages}
     />
   );
 }
@@ -297,6 +311,7 @@ export function TestCaseDetailsDrawer({
                               : undefined
                           }
                           readOnly={readOnly}
+                          disableImages={isCurrentTestCase}
                           itemLabel="preconditions"
                         />
                       </Box>
@@ -318,6 +333,7 @@ export function TestCaseDetailsDrawer({
                               : undefined
                           }
                           readOnly={readOnly}
+                          disableImages={isCurrentTestCase}
                         />
                       </Box>
                     ) : (
@@ -335,7 +351,12 @@ export function TestCaseDetailsDrawer({
                       </FieldLabel>
                       {testCase.expected_result ? (
                         <Box color="fg" fontSize="sm">
-                          <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                          <ReactMarkdown
+                            remarkPlugins={[remarkGfm]}
+                            components={
+                              isCurrentTestCase ? componentsWithoutImages : undefined
+                            }
+                          >
                             {testCase.expected_result}
                           </ReactMarkdown>
                         </Box>
