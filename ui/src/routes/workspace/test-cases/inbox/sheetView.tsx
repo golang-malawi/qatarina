@@ -32,7 +32,6 @@ import {
 import {
   createTestRun,
   executeTestRun,
-  getTestRunsByPlan,
   uploadTestRunAttachment,
 } from "@/services/TestRunService";
 import { IconPaperclip, IconX } from "@tabler/icons-react";
@@ -86,6 +85,7 @@ const emptyColumnFilters: ColumnFilters = {
 type AssignedTestCase = components["schemas"]["schema.AssignedTestCase"];
 
 type SheetExecutionDraft = {
+  submissionId: string;
   status: "passed" | "failed";
   resultText: string;
   expectedResult?: string;
@@ -113,22 +113,6 @@ type SheetMutationOutcome = {
 
 // Same file types the inbox test case view accepts
 const ATTACHMENT_ACCEPT = ".txt,.md,.pdf,.docx,.jpg,.jpeg,.png,.svg";
-const EMPTY_UUID = "00000000-0000-0000-0000-000000000000";
-
-const isSavedDraft = (
-  run: components["schemas"]["schema.TestRunResponse"],
-  draft: SheetExecutionDraft,
-) => {
-  const resultId = run.latest_result_id;
-  if (!resultId || resultId.toLowerCase() === EMPTY_UUID) return false;
-
-  return (
-    run.result_state === draft.status &&
-    run.actual_result === draft.resultText &&
-    (!draft.expectedResult || run.expected_result === draft.expectedResult) &&
-    run.environment_id === (draft.environmentId ?? 0)
-  );
-};
 
 // Drafts can't be tested yet, and closed test cases and test cases of closed test
 // plans no longer accept results, same as the inbox test case view
@@ -203,6 +187,7 @@ export function SheetView({
   const [sheetResults, setSheetResults] = useState<Record<string, string>>({});
   const [sheetAttachments, setSheetAttachments] = useState<Record<string, File[]>>({});
   const [pendingExecutions, setPendingExecutions] = useState<Record<string, PendingSheetExecution>>({});
+  const executionInFlight = useRef(false);
   const setRowResult = (key: string, result: string) =>
     setSheetResults((prev) => ({ ...prev, [key]: result }));
   const setRowAttachments = (testCaseId: string, files: File[]) =>
@@ -384,57 +369,40 @@ export function SheetView({
       if (!runId) throw new Error("Run ID is missing.");
 
       let resultId: string | undefined;
-      if (existingRunId) {
-        try {
-          const planRuns = await getTestRunsByPlan(String(tc.test_plan_id));
-          const existingRun = planRuns?.test_runs?.find((run) => run.id === existingRunId);
-          if (!existingRun) {
-            return {
-              runId,
-              failedUploads: [],
-              error: new Error("Could not find the existing test run to resume."),
-            };
-          }
-          if (isSavedDraft(existingRun, draft)) {
-            resultId = existingRun.latest_result_id;
-          }
-        } catch (error) {
+      try {
+        const response = await executeTestRun(runId, {
+          test_run_id: runId,
+          submission_id: draft.submissionId,
+          result_state: draft.status,
+          actual_result: draft.resultText,
+          expected_result: draft.expectedResult,
+          environment_id: draft.environmentId,
+          tested_on: draft.testedOn,
+          is_closed: false,
+        });
+        if (response.error || !response.response?.ok) {
           return {
             runId,
             failedUploads: [],
-            error: error instanceof Error ? error : new Error(String(error)),
+            error: new Error(
+              `Failed to save test result${response.response?.status ? ` (${response.response.status})` : ""}`,
+            ),
           };
         }
-      }
-
-      if (!resultId) {
-        try {
-          const response = await executeTestRun(runId, {
-            test_run_id: runId,
-            result_state: draft.status,
-            actual_result: draft.resultText,
-            expected_result: draft.expectedResult,
-            environment_id: draft.environmentId,
-            tested_on: draft.testedOn,
-            is_closed: false,
-          });
-          if (response.error || !response.response?.ok) {
-            return {
-              runId,
-              failedUploads: [],
-              error: new Error(
-                `Failed to save test result${response.response?.status ? ` (${response.response.status})` : ""}`,
-              ),
-            };
-          }
-          resultId = response.data?.result_id;
-        } catch (error) {
+        resultId = response.data?.result_id;
+        if (!resultId) {
           return {
             runId,
             failedUploads: [],
-            error: error instanceof Error ? error : new Error(String(error)),
+            error: new Error("The server did not return a result ID."),
           };
         }
+      } catch (error) {
+        return {
+          runId,
+          failedUploads: [],
+          error: error instanceof Error ? error : new Error(String(error)),
+        };
       }
 
       // Upload attachments once the result exists. The result is already saved at this
@@ -521,9 +489,12 @@ export function SheetView({
     status: "passed" | "failed",
     resultText: string,
   ) => {
+    if (executionInFlight.current) return;
+
     const key = rowKey(tc);
     const pendingExecution = pendingExecutions[key];
     const draft = pendingExecution?.draft ?? {
+      submissionId: crypto.randomUUID(),
       status,
       resultText,
       expectedResult: tc.description && tc.id && currentUser?.user_id
@@ -536,10 +507,15 @@ export function SheetView({
       testedOn: new Date().toISOString(),
       attachments: sheetAttachments[key] ?? [],
     };
+    executionInFlight.current = true;
     executeSheetMutation.mutate({
       tc,
       draft,
       runId: pendingExecution?.runId,
+    }, {
+      onSettled: () => {
+        executionInFlight.current = false;
+      },
     });
   };
 
@@ -1178,6 +1154,7 @@ const TestCaseRow = React.forwardRef<HTMLTableRowElement, TestCaseRowProps>(
             size="2xs"
             colorPalette="brand"
             disabled={
+              executeMutation.isPending ||
               (locked && !pendingExecution) ||
               (!pendingExecution && (!sheetStatuses[rowKey(tc)] || !hasResultText))
             }

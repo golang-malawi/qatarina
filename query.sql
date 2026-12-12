@@ -887,6 +887,24 @@ SELECT * FROM test_runs WHERE project_id = $1;
 -- name: GetTestRun :one
 SELECT * FROM test_runs WHERE id = $1;
 
+-- name: GetTestRunForUpdate :one
+SELECT * FROM test_runs WHERE id = $1 FOR UPDATE;
+
+-- name: GetTestRunResultBySubmissionID :one
+SELECT id FROM test_run_results WHERE test_run_id = $1 AND submission_id = $2;
+
+-- name: TestRunHasClosedSibling :one
+SELECT EXISTS (
+    SELECT 1
+    FROM test_runs current_run
+    JOIN test_runs sibling
+      ON sibling.test_case_id = current_run.test_case_id
+     AND sibling.test_plan_id = current_run.test_plan_id
+     AND sibling.id <> current_run.id
+    WHERE current_run.id = $1
+      AND sibling.is_closed IS TRUE
+);
+
 -- name: DeleteTestRun :execrows
 DELETE FROM test_runs WHERE id = $1;
 
@@ -916,13 +934,14 @@ UPDATE test_runs SET
     expected_result = $9,
     environment_id = $10
 WHERE id = $1
+  AND is_closed IS NOT TRUE
 RETURNING id;
 
 -- name: InsertTestRunResult :one
 INSERT INTO test_run_results (
-    id, test_run_id, status, result, notes, executed_by, executed_at, created_at, updated_at
+    id, test_run_id, submission_id, status, result, notes, executed_by, executed_at, created_at, updated_at
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8, $9
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10
 )
 RETURNING id;
 

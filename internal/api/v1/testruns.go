@@ -217,6 +217,7 @@ func DeleteTestRun(testRunService services.TestRunService, logger logging.Logger
 //	@Param			request		body		schema.CommitTestRunResult	true	"Test Run update data"
 //	@Success		200			{object}	schema.CommitTestRunResponse
 //	@Failure		400			{object}	problemdetail.ProblemDetail
+//	@Failure		409			{object}	problemdetail.ProblemDetail
 //	@Failure		500			{object}	problemdetail.ProblemDetail
 //	@Router			/v1/test-runs/{testRunID}/commit [post]
 func CommitTestRun(testRunService services.TestRunService, logger logging.Logger) fiber.Handler {
@@ -236,8 +237,14 @@ func CommitTestRun(testRunService services.TestRunService, logger logging.Logger
 
 		testRun, resultID, err := testRunService.CommitWithResultID(context.Background(), request)
 		if err != nil {
-			if errors.Is(err, services.ErrTestPlanLocked) || errors.Is(err, services.ErrTestRunClosed) {
+			if errors.Is(err, services.ErrInvalidSubmissionID) {
+				return problemdetail.BadRequest(ctx, err.Error())
+			}
+			if errors.Is(err, services.ErrTestPlanLocked) || errors.Is(err, services.ErrTestRunClosed) || errors.Is(err, services.ErrTestCaseClosed) {
 				return problemdetail.Conflict(ctx, err.Error())
+			}
+			if errors.Is(err, services.ErrTestCaseDraft) {
+				return problemdetail.BadRequest(ctx, err.Error())
 			}
 			logger.Error(loggedmodule.ApiTestRuns, "failed to commit test-run results", "error", err)
 			return problemdetail.ServerErrorProblem(ctx, "failed to process request")
@@ -281,8 +288,14 @@ func RecordTestRunFeedback(testRunService services.TestRunService, logger loggin
 
 		testRun, err := testRunService.Commit(context.Background(), request)
 		if err != nil {
-			if errors.Is(err, services.ErrTestPlanLocked) || errors.Is(err, services.ErrTestRunClosed) {
+			if errors.Is(err, services.ErrInvalidSubmissionID) {
+				return problemdetail.BadRequest(ctx, err.Error())
+			}
+			if errors.Is(err, services.ErrTestPlanLocked) || errors.Is(err, services.ErrTestRunClosed) || errors.Is(err, services.ErrTestCaseClosed) {
 				return problemdetail.Conflict(ctx, err.Error())
+			}
+			if errors.Is(err, services.ErrTestCaseDraft) {
+				return problemdetail.BadRequest(ctx, err.Error())
 			}
 			logger.Error(loggedmodule.ApiTestRuns, "failed to record feedback", "error", err)
 			return problemdetail.ServerErrorProblem(ctx, "failed to record feedback")
@@ -302,8 +315,14 @@ func CommitBulkTestRun(testRunService services.TestRunService, logger logging.Lo
 		request.UserID = authutil.GetAuthUserID(ctx)
 		_, err = testRunService.CommitBulk(context.Background(), request)
 		if err != nil {
-			if errors.Is(err, services.ErrTestPlanLocked) || errors.Is(err, services.ErrTestRunClosed) {
+			if errors.Is(err, services.ErrDuplicateTestRunInBulk) || errors.Is(err, services.ErrInvalidSubmissionID) {
+				return problemdetail.BadRequest(ctx, err.Error())
+			}
+			if errors.Is(err, services.ErrTestPlanLocked) || errors.Is(err, services.ErrTestRunClosed) || errors.Is(err, services.ErrTestCaseClosed) {
 				return problemdetail.Conflict(ctx, err.Error())
+			}
+			if errors.Is(err, services.ErrTestCaseDraft) {
+				return problemdetail.BadRequest(ctx, err.Error())
 			}
 			logger.Debug(loggedmodule.ApiTestRuns, "failed to commit bulk test results", "error", err)
 			return problemdetail.ServerErrorProblem(ctx, "failed to process request")

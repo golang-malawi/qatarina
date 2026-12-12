@@ -3,6 +3,7 @@ import type { components } from "@/lib/api/v1";
 
 export type CommitTestRunPayload = {
   test_run_id: string;
+  submission_id?: string;
   result_state: "passed" | "failed";
   actual_result: string;
   notes?: string;
