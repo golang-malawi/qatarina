@@ -55,6 +55,8 @@ type TestRunService interface {
 	ListComments(ctx context.Context, testRunID string) ([]schema.TestRunComment, error)
 }
 
+var ErrTestRunClosed = errors.New("test run is closed")
+
 type testRunService struct {
 	db          *sql.DB
 	queries     *dbsqlc.Queries
@@ -196,6 +198,9 @@ func (t *testRunService) CommitWithResultID(ctx context.Context, request *schema
 	if err != nil {
 		return nil, "", err
 	}
+	if testRun.IsClosed.Valid && testRun.IsClosed.Bool {
+		return nil, "", ErrTestRunClosed
+	}
 	if testRun.TestPlanID.Valid {
 		if err := ensureTestPlanNotLocked(ctx, t.queries, int64(testRun.TestPlanID.Int32)); err != nil {
 			return nil, "", err
@@ -250,6 +255,16 @@ func (t *testRunService) CommitBulk(ctx context.Context, bulkRequest *schema.Bul
 		if err != nil {
 			return false, fmt.Errorf("invalid test run id %q: %w", request.TestRunID, err)
 		}
+		testRun, err := t.queries.GetTestRun(ctx, runID)
+		if errors.Is(err, sql.ErrNoRows) {
+			return false, ErrNotFound
+		}
+		if err != nil {
+			return false, fmt.Errorf("failed to fetch test run: %w", err)
+		}
+		if testRun.IsClosed.Valid && testRun.IsClosed.Bool {
+			return false, ErrTestRunClosed
+		}
 		if err := t.ensureTestRunNotLocked(ctx, runID); err != nil {
 			return false, err
 		}
@@ -264,7 +279,7 @@ func (t *testRunService) CommitBulk(ctx context.Context, bulkRequest *schema.Bul
 	return true, nil
 }
 
-// ensureTestRunNotLocked returns ErrTestPlanLocked if the test run belongs to a locked test plan
+// ensureTestRunNotLocked returns ErrTestPlanLocked if the test run belongs to a locked test plan.
 func (t *testRunService) ensureTestRunNotLocked(ctx context.Context, testRunID uuid.UUID) error {
 	locked, err := t.queries.IsTestRunPlanLocked(ctx, testRunID)
 	if errors.Is(err, sql.ErrNoRows) {

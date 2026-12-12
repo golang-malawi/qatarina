@@ -236,7 +236,7 @@ func CommitTestRun(testRunService services.TestRunService, logger logging.Logger
 
 		testRun, resultID, err := testRunService.CommitWithResultID(context.Background(), request)
 		if err != nil {
-			if errors.Is(err, services.ErrTestPlanLocked) {
+			if errors.Is(err, services.ErrTestPlanLocked) || errors.Is(err, services.ErrTestRunClosed) {
 				return problemdetail.Conflict(ctx, err.Error())
 			}
 			logger.Error(loggedmodule.ApiTestRuns, "failed to commit test-run results", "error", err)
@@ -281,7 +281,7 @@ func RecordTestRunFeedback(testRunService services.TestRunService, logger loggin
 
 		testRun, err := testRunService.Commit(context.Background(), request)
 		if err != nil {
-			if errors.Is(err, services.ErrTestPlanLocked) {
+			if errors.Is(err, services.ErrTestPlanLocked) || errors.Is(err, services.ErrTestRunClosed) {
 				return problemdetail.Conflict(ctx, err.Error())
 			}
 			logger.Error(loggedmodule.ApiTestRuns, "failed to record feedback", "error", err)
@@ -302,7 +302,7 @@ func CommitBulkTestRun(testRunService services.TestRunService, logger logging.Lo
 		request.UserID = authutil.GetAuthUserID(ctx)
 		_, err = testRunService.CommitBulk(context.Background(), request)
 		if err != nil {
-			if errors.Is(err, services.ErrTestPlanLocked) {
+			if errors.Is(err, services.ErrTestPlanLocked) || errors.Is(err, services.ErrTestRunClosed) {
 				return problemdetail.Conflict(ctx, err.Error())
 			}
 			logger.Debug(loggedmodule.ApiTestRuns, "failed to commit bulk test results", "error", err)

@@ -113,6 +113,22 @@ type SheetMutationOutcome = {
 
 // Same file types the inbox test case view accepts
 const ATTACHMENT_ACCEPT = ".txt,.md,.pdf,.docx,.jpg,.jpeg,.png,.svg";
+const EMPTY_UUID = "00000000-0000-0000-0000-000000000000";
+
+const isSavedDraft = (
+  run: components["schemas"]["schema.TestRunResponse"],
+  draft: SheetExecutionDraft,
+) => {
+  const resultId = run.latest_result_id;
+  if (!resultId || resultId.toLowerCase() === EMPTY_UUID) return false;
+
+  return (
+    run.result_state === draft.status &&
+    run.actual_result === draft.resultText &&
+    (!draft.expectedResult || run.expected_result === draft.expectedResult) &&
+    run.environment_id === (draft.environmentId ?? 0)
+  );
+};
 
 // Drafts can't be tested yet, and closed test cases and test cases of closed test
 // plans no longer accept results, same as the inbox test case view
@@ -379,7 +395,9 @@ export function SheetView({
               error: new Error("Could not find the existing test run to resume."),
             };
           }
-          resultId = existingRun.latest_result_id;
+          if (isSavedDraft(existingRun, draft)) {
+            resultId = existingRun.latest_result_id;
+          }
         } catch (error) {
           return {
             runId,
@@ -1094,6 +1112,7 @@ const TestCaseRow = React.forwardRef<HTMLTableRowElement, TestCaseRowProps>(
               multiple
               accept={ATTACHMENT_ACCEPT}
               hidden
+              disabled={executeMutation.isPending || Boolean(pendingExecution)}
               onChange={(e) => {
                 const picked = Array.from(e.currentTarget.files ?? []);
                 // Add to the files already chosen, skipping the same file picked twice
@@ -1114,7 +1133,7 @@ const TestCaseRow = React.forwardRef<HTMLTableRowElement, TestCaseRowProps>(
               colorPalette="brand"
               h="18px"
               px={1}
-              disabled={locked || Boolean(pendingExecution)}
+              disabled={locked || executeMutation.isPending || Boolean(pendingExecution)}
               onClick={() => attachmentInputRef.current?.click()}
             >
               <IconPaperclip size={12} />
@@ -1143,7 +1162,7 @@ const TestCaseRow = React.forwardRef<HTMLTableRowElement, TestCaseRowProps>(
                   px={0}
                   aria-label={t("test_cases.sheet_view.clear_attachments", "Remove attachments")}
                   title={t("test_cases.sheet_view.clear_attachments", "Remove attachments")}
-                  disabled={Boolean(pendingExecution)}
+                  disabled={executeMutation.isPending || Boolean(pendingExecution)}
                   onClick={() => onAttachmentsChange([])}
                 >
                   <IconX size={12} />
