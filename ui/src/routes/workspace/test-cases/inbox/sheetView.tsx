@@ -2,20 +2,13 @@ import React, { useState, useRef, useCallback, useMemo, useEffect } from "react"
 import {
   Box,
   Flex,
-  Heading,
   Button,
   Table,
   Textarea,
   Text,
-  Badge,
   Spinner,
-  Wrap,
-  WrapItem,
-  Separator,
   Input,
 } from "@chakra-ui/react";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
 import { components } from "@/lib/api/v1";
 import {
   queryOptions,
@@ -38,12 +31,11 @@ import { IconPaperclip, IconX } from "@tabler/icons-react";
 import { toaster } from "@/components/ui/toaster";
 import { useAuth } from "@/hooks/isLoggedIn";
 import { apiClient } from "@/lib/api/query";
-import { MarkdownChecklist } from "@/components/MarkdownChecklist";
+import { TestCaseDetailsDrawer } from "@/components/TestCaseDetailsDrawer";
 import {
   applyChecklistState,
   readChecklistState,
-  resetChecklistState,
-  useChecklistState,
+  resetChecklistStateIfUnchanged,
 } from "@/lib/markdown-checklist";
 import { descriptionChecklistKey } from "@/lib/preconditions-checklist";
 import { useTranslation } from "react-i18next";
@@ -95,30 +87,6 @@ const isLocked = (tc: AssignedTestCase) =>
 // A row is a test case in a test plan, the same test case can show once per plan,
 // so typed statuses, notes and attachments are kept per row
 const rowKey = (tc: AssignedTestCase) => `${tc.test_plan_id ?? 0}:${tc.id ?? ""}`;
-
-// Tickable markdown checklist whose ticks are shared with the inbox test case view
-function SharedChecklist({
-  storageKey,
-  markdown,
-  readOnly,
-  itemLabel,
-}: {
-  storageKey: string;
-  markdown: string;
-  readOnly?: boolean;
-  itemLabel?: string;
-}) {
-  const checklist = useChecklistState(storageKey, markdown);
-  return (
-    <MarkdownChecklist
-      markdown={markdown}
-      checked={checklist.checked}
-      onToggle={readOnly ? undefined : checklist.toggle}
-      onReset={checklist.reset}
-      itemLabel={itemLabel}
-    />
-  );
-}
 
 // Sentinel option values for rows with no environment / no run yet
 const NOT_SPECIFIED = "__none__";
@@ -336,18 +304,19 @@ export function SheetView({
 
       if (!run?.id) throw new Error("Run ID is missing.");
 
+      const checklistSource = tc.description ?? "";
+      const checklistKey = descriptionChecklistKey(currentUser.user_id, tc.id);
+      const checklistState = readChecklistState(checklistKey, checklistSource);
+      const expectedResult = tc.description
+        ? applyChecklistState(checklistSource, checklistState)
+        : tc.description;
+
       const response = await executeTestRun(run.id, {
         test_run_id: run.id,
         result_state: status,
         actual_result: resText,
         notes: noteText,
-        // snapshot of the description with the steps the tester ticked, as the inbox view does
-        expected_result: tc.description
-          ? applyChecklistState(
-              tc.description,
-              readChecklistState(descriptionChecklistKey(currentUser.user_id, tc.id), tc.description),
-            )
-          : tc.description,
+        expected_result: expectedResult,
         environment_id: tc.environment_id,
         tested_on: new Date().toISOString(),
         is_closed: false,
@@ -369,9 +338,9 @@ export function SheetView({
         }
       }
 
-      return { failedUploads };
+      return { failedUploads, checklistKey, checklistSource, checklistState };
     },
-    onSuccess: ({ failedUploads }, variables) => {
+    onSuccess: ({ failedUploads, checklistKey, checklistSource, checklistState }, variables) => {
       toaster.create({
         title: t("test_cases.toast.success", "Success"),
         description: t("test_cases.sheet_view.toast.success_desc", "Test result recorded via Sheet View"),
@@ -389,10 +358,11 @@ export function SheetView({
       }
       queryClient.invalidateQueries({ queryKey: ["testCases", "inbox"] });
       queryClient.invalidateQueries(findTestCaseSummaryQueryOptions);
-      // Clear the ticked steps for the next run, as the inbox view does
-      if (variables.tc.id) {
-        resetChecklistState(descriptionChecklistKey(currentUser?.user_id, variables.tc.id));
-      }
+      resetChecklistStateIfUnchanged(
+        checklistKey,
+        checklistSource,
+        checklistState,
+      );
       if (variables.tc.test_plan_id) {
         invalidateTestPlanProgress(queryClient, variables.tc.test_plan_id);
       }
@@ -602,177 +572,18 @@ export function SheetView({
 
       {/* Drawer for details */}
       {selectedTestCaseForDetails && (
-        <Box
-          position="fixed"
-          top={0}
-          left={0}
-          w="100vw"
-          h="100vh"
-          zIndex={1000}
-          display="flex"
-          justifyContent="flex-end"
-          bg="blackAlpha.500"
-          onClick={() => setSelectedTestCaseForDetails(null)}
-        >
-          <Box
-            w="480px"
-            bg="bg.panel"
-            color="fg"
-            borderLeft="1px solid"
-            borderColor="border"
-            h="full"
-            p={6}
-            boxShadow="xl"
-            overflowY="auto"
-            onClick={(e: React.MouseEvent) => e.stopPropagation()}
-            display="flex"
-            flexDirection="column"
-            gap={4}
-          >
-            <Flex justify="space-between" align="center">
-              <Heading size="sm">{t("test_cases.sheet_view.details_title", "Test Case Details")}</Heading>
-              <Button
-                size="xs"
-                variant="ghost"
-                onClick={() => setSelectedTestCaseForDetails(null)}
-              >
-                ✕
-              </Button>
-            </Flex>
-
-            {/* Code & Title Header */}
-            <Box>
-              <Flex align="center" gap={2} mb={1}>
-                {selectedTestCaseForDetails.code && (
-                  <Badge variant="outline" colorPalette="gray" size="sm">
-                    {selectedTestCaseForDetails.code}
-                  </Badge>
-                )}
-                {(selectedTestCaseForDetails as any).kind && (
-                  <Badge variant="solid" colorPalette="purple" size="sm">
-                    {(selectedTestCaseForDetails as any).kind}
-                  </Badge>
-                )}
-              </Flex>
-              <Text fontWeight="semibold" fontSize="md" color="fg.heading">
-                {selectedTestCaseForDetails.title}
-              </Text>
-            </Box>
-
-            <Separator />
-
-            {/* Metadata Properties Grid */}
-            <Box display="grid" gridTemplateColumns="1fr 1fr" gap={3}>
-              <Box>
-                <Text fontWeight="bold" fontSize="xs" color="fg.muted">
-                  {t("test_cases.column.project", "PROJECT").toUpperCase()}
-                </Text>
-                <Text fontSize="sm" color="fg">
-                  {projectMap[selectedTestCaseForDetails.project_id ?? -1] ?? t("common.unknown", "Unknown")}
-                </Text>
-              </Box>
-
-              <Box>
-                <Text fontWeight="bold" fontSize="xs" color="fg.muted">
-                  {t("test_cases.column.environment", "ENVIRONMENT").toUpperCase()}
-                </Text>
-                <Text fontSize="sm" color="fg">
-                  {selectedTestCaseForDetails.environment_id && environmentMap[selectedTestCaseForDetails.environment_id]
-                    ? environmentMap[selectedTestCaseForDetails.environment_id]
-                    : t("test_cases.sheet_view.not_specified", "Not specified")}
-                </Text>
-              </Box>
-
-              {(selectedTestCaseForDetails as any).status && (
-                <Box>
-                  <Text fontWeight="bold" fontSize="xs" color="fg.muted">
-                    {t("test_cases.column.status", "STATUS").toUpperCase()}
-                  </Text>
-                  <Badge variant="subtle" colorPalette="blue" size="xs">
-                    {(selectedTestCaseForDetails as any).status}
-                  </Badge>
-                </Box>
-              )}
-
-              {(selectedTestCaseForDetails as any).priority && (
-                <Box>
-                  <Text fontWeight="bold" fontSize="xs" color="fg.muted">
-                    {t("test_cases.column.priority", "PRIORITY").toUpperCase()}
-                  </Text>
-                  <Badge variant="subtle" colorPalette="orange" size="xs">
-                    {(selectedTestCaseForDetails as any).priority}
-                  </Badge>
-                </Box>
-              )}
-            </Box>
-
-            {/* Tags */}
-            {((selectedTestCaseForDetails as any).tags?.length ?? 0) > 0 && (
-              <Box>
-                <Text fontWeight="bold" fontSize="xs" color="fg.muted" mb={1}>
-                  {t("test_cases.details.tags", "TAGS")}
-                </Text>
-                <Wrap gap={1}>
-                  {(selectedTestCaseForDetails as any).tags.map((tag: string, idx: number) => (
-                    <WrapItem key={idx}>
-                      <Badge variant="subtle" colorPalette="teal" size="xs">
-                        {tag}
-                      </Badge>
-                    </WrapItem>
-                  ))}
-                </Wrap>
-              </Box>
-            )}
-
-            <Separator />
-
-            {/* Description & Steps with Markdown Support */}
-            <Box flex="1">
-              <Text fontWeight="bold" fontSize="xs" color="fg.muted" mb={1}>
-                {t("test_cases.sheet_view.description_and_steps", "DESCRIPTION & STEPS")}
-              </Text>
-              {selectedTestCaseForDetails.description ? (
-                <Box color="fg" fontSize="sm">
-                  <SharedChecklist
-                    storageKey={descriptionChecklistKey(
-                      currentUser?.user_id,
-                      selectedTestCaseForDetails.id ?? "",
-                    )}
-                    markdown={selectedTestCaseForDetails.description}
-                    readOnly={isLocked(selectedTestCaseForDetails)}
-                  />
-                </Box>
-              ) : (
-                <Text fontSize="sm" color="fg.muted">
-                  {t("test_cases.sheet_view.no_steps", "No detailed steps provided.")}
-                </Text>
-              )}
-            </Box>
-
-            {/* Expected Result with Markdown Support */}
-            {(selectedTestCaseForDetails as any).expected_result && (
-              <Box>
-                <Text fontWeight="bold" fontSize="xs" color="fg.muted" mb={1}>
-                  {t("test_cases.details.expected_result", "EXPECTED RESULT")}
-                </Text>
-                <Box color="fg" fontSize="sm">
-                  <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                    {(selectedTestCaseForDetails as any).expected_result}
-                  </ReactMarkdown>
-                </Box>
-              </Box>
-            )}
-
-            <Button
-              size="sm"
-              variant="outline"
-              mt="auto"
-              onClick={() => setSelectedTestCaseForDetails(null)}
-            >
-              {t("test_cases.sheet_view.close", "Close")}
-            </Button>
-          </Box>
-        </Box>
+        <TestCaseDetailsDrawer
+          testCase={selectedTestCaseForDetails}
+          projectName={projectMap[selectedTestCaseForDetails.project_id ?? -1]}
+          environmentName={
+            selectedTestCaseForDetails.environment_id
+              ? environmentMap[selectedTestCaseForDetails.environment_id]
+              : undefined
+          }
+          checklistUserId={currentUser?.user_id}
+          readOnly={isLocked(selectedTestCaseForDetails)}
+          onClose={() => setSelectedTestCaseForDetails(null)}
+        />
       )}
     </Box>
   );
@@ -846,20 +657,6 @@ const TestCaseRow = React.forwardRef<HTMLTableRowElement, TestCaseRowProps>(
             <Text fontWeight="semibold" fontSize="xs" whiteSpace="normal" wordBreak="break-word">
               {tc.title}
             </Text>
-            {(tc.is_draft || tc.is_closed) && (
-              <Flex gap={1}>
-                {tc.is_draft && (
-                  <Badge colorPalette="warning" variant="subtle" size="xs">
-                    {t("test_cases.sheet_view.draft", "Draft")}
-                  </Badge>
-                )}
-                {tc.is_closed && (
-                  <Badge colorPalette="gray" variant="subtle" size="xs">
-                    {t("test_cases.sheet_view.closed", "Closed")}
-                  </Badge>
-                )}
-              </Flex>
-            )}
             <Button
               size="2xs"
               variant="ghost"
@@ -878,39 +675,16 @@ const TestCaseRow = React.forwardRef<HTMLTableRowElement, TestCaseRowProps>(
         </Table.Cell>
 
         <Table.Cell border="1px solid" borderColor="border" py={1} px={2}>
-          <Badge
-            variant="subtle"
-            colorPalette="info"
-            size="xs"
-            whiteSpace="normal"
-            h="auto"
-            py={0.5}
-            maxW="full"
-          >
-            {tc.environment_id && environmentMap[tc.environment_id]
-              ? environmentMap[tc.environment_id]
-              : t("test_cases.sheet_view.not_specified", "Not specified")}
-          </Badge>
+          {tc.environment_id && environmentMap[tc.environment_id]
+            ? environmentMap[tc.environment_id]
+            : t("test_cases.sheet_view.not_specified", "Not specified")}
         </Table.Cell>
 
         {/* Last Result Column */}
         <Table.Cell border="1px solid" borderColor="border" py={1} px={2}>
-          <Badge
-            variant="solid"
-            size="xs"
-            whiteSpace="normal"
-            h="auto"
-            maxW="full"
-            colorPalette={
-              lastResultState?.toLowerCase().includes("pass")
-                ? "green"
-                : lastResultState?.toLowerCase().includes("fail")
-                ? "red"
-                : "gray"
-            }
-          >
+          <Text fontWeight="semibold" fontSize="xs">
             {lastResultState ? lastResultState.toUpperCase() : t("test_cases.sheet_view.no_run", "NO RUN")}
-          </Badge>
+          </Text>
         </Table.Cell>
 
         {/* Actions Column: status, comment, attachments and Record in one place */}
