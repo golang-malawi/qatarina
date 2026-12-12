@@ -5,6 +5,7 @@ import {
   findTestCaseByIdQueryOptions,
   findTestCaseInboxByIdQueryOptions,
 } from "@/data/queries/test-cases";
+import { useAuth } from "@/hooks/isLoggedIn";
 
 interface BreadcrumbItem {
   label: string;
@@ -15,7 +16,7 @@ interface BreadcrumbProps {
   items?: BreadcrumbItem[];
 }
 
-export function formatTestCaseBreadcrumbLabel(
+function formatTestCaseBreadcrumbLabel(
   code?: string,
   title?: string,
 ): string {
@@ -29,7 +30,7 @@ export function formatTestCaseBreadcrumbLabel(
   return truncatedTitle || trimmedCode || "";
 }
 
-export function truncateBreadcrumbTitle(
+function truncateBreadcrumbTitle(
   title?: string,
   maxLength = 40,
 ): string {
@@ -49,6 +50,7 @@ export function truncateBreadcrumbTitle(
 export function Breadcrumb({ items }: BreadcrumbProps) {
   const location = useLocation();
   const router = useRouter();
+  const { user } = useAuth();
 
   const pathname = location.pathname;
   const inboxMatch = pathname.match(
@@ -59,20 +61,37 @@ export function Breadcrumb({ items }: BreadcrumbProps) {
   );
   const testCaseId = inboxMatch?.[1] || projectMatch?.[1];
   const isInboxTestCase = Boolean(inboxMatch);
+  const currentUserId = user?.user_id;
+  const accountCacheKey = currentUserId?.toString() ?? "anonymous";
 
+  const inboxTestCaseQuery = findTestCaseInboxByIdQueryOptions(
+    testCaseId ?? "",
+    undefined,
+  );
   const { data: inboxTestCase } = useQuery({
-    ...findTestCaseInboxByIdQueryOptions(testCaseId ?? "", undefined),
-    enabled: Boolean(testCaseId && isInboxTestCase),
+    ...inboxTestCaseQuery,
+    queryKey: [
+      ...inboxTestCaseQuery.queryKey,
+      "account",
+      accountCacheKey,
+    ],
+    enabled: Boolean(testCaseId && isInboxTestCase && currentUserId),
   });
+  const projectTestCaseQuery = findTestCaseByIdQueryOptions(testCaseId ?? "");
   const { data: projectTestCase } = useQuery({
-    ...findTestCaseByIdQueryOptions(testCaseId ?? ""),
-    enabled: Boolean(testCaseId && !isInboxTestCase),
+    ...projectTestCaseQuery,
+    queryKey: [
+      ...projectTestCaseQuery.queryKey,
+      "account",
+      accountCacheKey,
+    ],
+    enabled: Boolean(testCaseId && !isInboxTestCase && currentUserId),
   });
   const testCase = isInboxTestCase ? inboxTestCase : projectTestCase;
   const testCaseLabel = testCase
     ? formatTestCaseBreadcrumbLabel(testCase.code, testCase.title)
     : undefined;
-  
+
   // If items not provided, generate from pathname
   const breadcrumbItems = items || (() => {
     const pathSegments = pathname.split("/").filter(Boolean);
