@@ -19,7 +19,7 @@ import (
 func TestConvertCommentToTestCase(t *testing.T) {
 	db := openTestDB()
 	ctx := context.Background()
-	svc := services.NewTestPlanService(dbsqlc.New(db), logging.NewForTest(), t.TempDir())
+	svc := services.NewTestPlanService(db, dbsqlc.New(db), logging.NewForTest(), t.TempDir())
 
 	var projectID, planID int64
 	_, userID := createTestUser(t, db, newAuthService(t, db), "s3cret-pass")

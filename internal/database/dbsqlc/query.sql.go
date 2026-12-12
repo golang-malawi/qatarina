@@ -2410,9 +2410,9 @@ type GetNextTestCaseSequenceParams struct {
 	Prefix    string
 }
 
-func (q *Queries) GetNextTestCaseSequence(ctx context.Context, arg GetNextTestCaseSequenceParams) (int32, error) {
+func (q *Queries) GetNextTestCaseSequence(ctx context.Context, arg GetNextTestCaseSequenceParams) (int64, error) {
 	row := q.db.QueryRowContext(ctx, getNextTestCaseSequence, arg.ProjectID, arg.Prefix)
-	var current_val int32
+	var current_val int64
 	err := row.Scan(&current_val)
 	return current_val, err
 }
@@ -3767,6 +3767,12 @@ func (q *Queries) HasProjectAccessGrant(ctx context.Context, arg HasProjectAcces
 }
 
 const initTestCaseSequence = `-- name: InitTestCaseSequence :exec
+WITH project_lock AS MATERIALIZED (
+    SELECT id
+    FROM projects
+    WHERE id = $1
+    FOR UPDATE
+)
 INSERT INTO test_case_sequences (project_id, prefix, current_val, last_generated_at)
 SELECT $1, $2, CASE
        WHEN EXISTS (
@@ -3776,9 +3782,9 @@ SELECT $1, $2, CASE
        ELSE (
            SELECT COALESCE(MAX(CASE
                WHEN suffix ~ '^[0-9]+$'
-                    AND LENGTH(LTRIM(suffix, '0')) BETWEEN 1 AND 10
-                    AND (LENGTH(LTRIM(suffix, '0')) < 10 OR LTRIM(suffix, '0') <= '2147483646')
-               THEN LTRIM(suffix, '0')::integer
+                   AND LENGTH(LTRIM(suffix, '0')) BETWEEN 1 AND 19
+                   AND (LENGTH(LTRIM(suffix, '0')) < 19 OR LTRIM(suffix, '0') <= '9223372036854775806')
+              THEN LTRIM(suffix, '0')::bigint
            END), 0)
            FROM (
                SELECT SUBSTRING(UPPER(code) FROM LENGTH(UPPER($2)) + 1) AS suffix
@@ -3789,6 +3795,7 @@ SELECT $1, $2, CASE
        )
        END,
        now()
+FROM project_lock
 ON CONFLICT (project_id, prefix) DO NOTHING
 `
 

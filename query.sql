@@ -623,6 +623,12 @@ WHERE project_id = $1 AND prefix = $2
 RETURNING current_val;
 
 -- name: InitTestCaseSequence :exec
+WITH project_lock AS MATERIALIZED (
+    SELECT id
+    FROM projects
+    WHERE id = $1
+    FOR UPDATE
+)
 INSERT INTO test_case_sequences (project_id, prefix, current_val, last_generated_at)
 SELECT $1, $2, CASE
        WHEN EXISTS (
@@ -632,9 +638,9 @@ SELECT $1, $2, CASE
        ELSE (
            SELECT COALESCE(MAX(CASE
                WHEN suffix ~ '^[0-9]+$'
-                    AND LENGTH(LTRIM(suffix, '0')) BETWEEN 1 AND 10
-                    AND (LENGTH(LTRIM(suffix, '0')) < 10 OR LTRIM(suffix, '0') <= '2147483646')
-               THEN LTRIM(suffix, '0')::integer
+                   AND LENGTH(LTRIM(suffix, '0')) BETWEEN 1 AND 19
+                   AND (LENGTH(LTRIM(suffix, '0')) < 19 OR LTRIM(suffix, '0') <= '9223372036854775806')
+              THEN LTRIM(suffix, '0')::bigint
            END), 0)
            FROM (
                SELECT SUBSTRING(UPPER(code) FROM LENGTH(UPPER($2)) + 1) AS suffix
@@ -645,6 +651,7 @@ SELECT $1, $2, CASE
        )
        END,
        now()
+FROM project_lock
 ON CONFLICT (project_id, prefix) DO NOTHING;
 
 -- name: UpdateTestCase :exec
