@@ -31,7 +31,7 @@ export function InboxList({ filters, onClearFilters }: InboxListProps) {
 
   const { data, fetchNextPage, hasNextPage, isFetchingNextPage, isPending, error } =
     useInfiniteQuery(inboxListInfiniteQueryOptions(filters));
-  const { data: summary } = useQuery(findTestCaseSummaryQueryOptions);
+  const { data: summary } = useQuery(findTestCaseSummaryQueryOptions());
 
   const testCases = useMemo(
     () => data?.pages.flatMap((page) => page?.test_cases ?? []) ?? [],

@@ -1,7 +1,8 @@
 import { apiClient } from "@/lib/api/query";
 import $api from "@/lib/api/query";
 import type { components } from "@/lib/api/v1";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { getStoredUser } from "@/context/UserStorage";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 type Schemas = components["schemas"];
 export type Org = Schemas["schema.Org"];
@@ -22,8 +23,17 @@ export async function createOrg(data: CreateOrgRequest) {
 }
 
 /** The signed-in user's organizations, personal one first (every one for super admins). */
-export function useOrgsQuery() {
-  return $api.useQuery("get", "/v1/orgs");
+export function useOrgsQuery(userId?: number) {
+  const accountId = userId ?? getStoredUser()?.user_id ?? "anonymous";
+  return useQuery({
+    queryKey: ["get", "/v1/orgs", "user", accountId],
+    queryFn: async () => {
+      const response = await apiClient.GET("/v1/orgs");
+      if (response.error) throw response.error;
+      if (!response.data) throw new Error("Organization response was empty");
+      return response.data;
+    },
+  });
 }
 
 export function useGetOrgQuery(id: string | number) {

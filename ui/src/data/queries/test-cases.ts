@@ -1,4 +1,4 @@
-import $api from "@/lib/api/query";
+import $api, { apiClient } from "@/lib/api/query";
 import {
   getTestCaseById,
   getInboxTestCases,
@@ -9,6 +9,7 @@ import {
 } from "@/services/TestCaseService";
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 import { components } from "@/lib/api/v1";
+import { getStoredUser } from "@/context/UserStorage";
 
 type AssignedTestCaseListResponse =
   components["schemas"]["schema.AssignedTestCaseListResponse"];
@@ -17,6 +18,8 @@ type InboxNavigationResponse =
   components["schemas"]["schema.InboxNavigationResponse"];
 type InboxFilterOptionsResponse =
   components["schemas"]["schema.InboxFilterOptionsResponse"];
+
+const currentAccountId = () => getStoredUser()?.user_id ?? "anonymous";
 
 export type TestCaseListQueryParams = {
   page?: number;
@@ -38,14 +41,17 @@ export const findTestCaseInboxQueryOptions = (
   includeClosed: boolean,
   page: number = 1,
   pageSize: number = 25,
-) =>
-  queryOptions({
-    queryKey: ["testCases", "inbox", includeClosed, page, pageSize],
+  userId?: number,
+) => {
+  const accountId = userId ?? currentAccountId();
+  return queryOptions({
+    queryKey: ["testCases", "inbox", "user", accountId, includeClosed, page, pageSize],
     queryFn: async (): Promise<AssignedTestCaseListResponse> => {
       const res = await getInboxTestCases({ includeClosed, page, pageSize });
       return (res?.data ?? res) as AssignedTestCaseListResponse;
     },
   });
+};
 
 // Filters for the inbox list, applied by the server so they cover the whole inbox
 export type InboxFilters = {
@@ -84,7 +90,7 @@ export const INBOX_PAGE_SIZE = 50;
 // invalidating the inbox refreshes it.
 export const inboxListInfiniteQueryOptions = (filters: InboxFilters) =>
   infiniteQueryOptions({
-    queryKey: ["testCases", "inbox", "list", filters],
+    queryKey: ["testCases", "inbox", "user", currentAccountId(), "list", filters],
     queryFn: async ({ pageParam }): Promise<AssignedTestCaseListResponse> => {
       const res = await getInboxTestCases({ ...filters, page: pageParam, pageSize: INBOX_PAGE_SIZE });
       return (res?.data ?? res) as AssignedTestCaseListResponse;
@@ -99,7 +105,15 @@ export const inboxListInfiniteQueryOptions = (filters: InboxFilters) =>
 
 export const findInboxFilterOptionsQueryOptions = (includeClosed: boolean, projectId = "") =>
   queryOptions({
-    queryKey: ["testCases", "inbox", "filter-options", includeClosed, projectId],
+    queryKey: [
+      "testCases",
+      "inbox",
+      "user",
+      currentAccountId(),
+      "filter-options",
+      includeClosed,
+      projectId,
+    ],
     queryFn: async (): Promise<InboxFilterOptionsResponse> => {
       const res = await getInboxFilterOptions(includeClosed, projectId);
       return (res?.data ?? { projects: [], environments: [], test_plans: [], modules: [] }) as InboxFilterOptionsResponse;
@@ -107,20 +121,28 @@ export const findInboxFilterOptionsQueryOptions = (includeClosed: boolean, proje
   });
 
 // Shares the ["testCases", "inbox"] prefix so invalidating the inbox also refreshes the count
-export const findInboxUnseenCountQueryOptions = queryOptions({
-  queryKey: ["testCases", "inbox", "unseen-count"],
-  queryFn: async (): Promise<number> => {
-    const res = await getInboxUnseenCount();
-    return res?.data?.unseen_count ?? 0;
-  },
-  refetchInterval: 60_000,
-});
+export const findInboxUnseenCountQueryOptions = () =>
+  queryOptions({
+    queryKey: ["testCases", "inbox", "user", currentAccountId(), "unseen-count"],
+    queryFn: async (): Promise<number> => {
+      const res = await getInboxUnseenCount();
+      return res?.data?.unseen_count ?? 0;
+    },
+    refetchInterval: 60_000,
+  });
 
 // An inbox row is a test case in a test plan. Without a plan the server picks the
 // open assignment of the test case.
 export const findTestCaseInboxByIdQueryOptions = (id: string, testPlanID?: number) =>
   queryOptions({
-    queryKey: ["testCases", "inbox", id, testPlanID ?? 0],
+    queryKey: [
+      "testCases",
+      "inbox",
+      "user",
+      currentAccountId(),
+      id,
+      testPlanID ?? 0,
+    ],
     queryFn: async (): Promise<AssignedTestCase> => {
       // Fetch the test case directly so it is found no matter which inbox page it is on
       const res = await getInboxTestCaseById(id, testPlanID);
@@ -141,7 +163,16 @@ export const findInboxNavigationQueryOptions = (
   filters: InboxFilters = emptyInboxFilters,
 ) =>
   queryOptions({
-    queryKey: ["testCases", "inbox", id, testPlanID, "navigation", filters],
+    queryKey: [
+      "testCases",
+      "inbox",
+      "user",
+      currentAccountId(),
+      id,
+      testPlanID,
+      "navigation",
+      filters,
+    ],
     queryFn: async (): Promise<InboxNavigationResponse> => {
       const res = await getInboxNavigation(id, testPlanID, filters);
       return (res?.data ?? res) as InboxNavigationResponse;
@@ -176,15 +207,20 @@ export const testCasesByProjectIdQueryOptions = (
     ],
   });
 
-export const findTestCaseSummaryQueryOptions = $api.queryOptions(
-  "get",
-  "/v1/me/test-cases/summary",
-  {},
-);
+export const findTestCaseSummaryQueryOptions = () =>
+  queryOptions({
+    queryKey: ["get", "/v1/me/test-cases/summary", "user", currentAccountId()],
+    queryFn: async () => {
+      const response = await apiClient.GET("/v1/me/test-cases/summary");
+      if (response.error) throw response.error;
+      if (!response.data) throw new Error("Inbox summary response was empty");
+      return response.data;
+    },
+  });
 
 export function findInboxTestCasesQueryOptions() {
   return queryOptions({
-    queryKey: ["test-cases", "inbox"],
+    queryKey: ["test-cases", "inbox", currentAccountId()],
     queryFn: () => getInboxTestCases(),
   });
 }

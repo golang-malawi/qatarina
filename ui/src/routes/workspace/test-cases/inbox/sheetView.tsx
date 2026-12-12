@@ -388,7 +388,7 @@ export function SheetView({
         setRowAttachments(rowKey(variables.tc), []);
       }
       queryClient.invalidateQueries({ queryKey: ["testCases", "inbox"] });
-      queryClient.invalidateQueries(findTestCaseSummaryQueryOptions);
+      queryClient.invalidateQueries(findTestCaseSummaryQueryOptions());
       // Clear the ticked steps for the next run, as the inbox view does
       if (variables.tc.id) {
         resetChecklistState(descriptionChecklistKey(currentUser?.user_id, variables.tc.id));
