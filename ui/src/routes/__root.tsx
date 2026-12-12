@@ -6,6 +6,7 @@ import { TanStackRouterDevtools } from "@tanstack/react-router-devtools";
 import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
 import { QueryClient } from "@tanstack/react-query";
 import { AuthContextType } from "@/context/AuthContext";
+import { OnboardingDialog } from "@/components/OnboardingDialog";
 
 export const Route = createRootRouteWithContext<{
   queryClient: QueryClient;
@@ -16,6 +17,7 @@ const Layout = () => {
   return (
     <>
       <Outlet />
+      <OnboardingDialog />
       <TanStackRouterDevtools />
       <ReactQueryDevtools initialIsOpen={false} />
     </>
