@@ -3592,6 +3592,50 @@ func (q *Queries) GetTestRunResultBySubmissionID(ctx context.Context, arg GetTes
 	return id, err
 }
 
+const getTestRunSiblingsForUpdate = `-- name: GetTestRunSiblingsForUpdate :many
+SELECT id, is_closed
+FROM test_runs
+WHERE test_case_id = $1::uuid
+  AND test_plan_id = $2::int
+  AND id <> $3::uuid
+ORDER BY id
+FOR UPDATE
+`
+
+type GetTestRunSiblingsForUpdateParams struct {
+	TestCaseID uuid.UUID
+	TestPlanID int32
+	TestRunID  uuid.UUID
+}
+
+type GetTestRunSiblingsForUpdateRow struct {
+	ID       uuid.UUID
+	IsClosed sql.NullBool
+}
+
+func (q *Queries) GetTestRunSiblingsForUpdate(ctx context.Context, arg GetTestRunSiblingsForUpdateParams) ([]GetTestRunSiblingsForUpdateRow, error) {
+	rows, err := q.db.QueryContext(ctx, getTestRunSiblingsForUpdate, arg.TestCaseID, arg.TestPlanID, arg.TestRunID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetTestRunSiblingsForUpdateRow
+	for rows.Next() {
+		var i GetTestRunSiblingsForUpdateRow
+		if err := rows.Scan(&i.ID, &i.IsClosed); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getTestRunStatesForPlan = `-- name: GetTestRunStatesForPlan :many
 SELECT result_state, is_closed FROM test_runs WHERE test_plan_id = $1
 `
@@ -6812,6 +6856,17 @@ func (q *Queries) ListVisibleProjectIDs(ctx context.Context, userID int32) ([]in
 	return items, nil
 }
 
+const lockTestCaseForUpdate = `-- name: LockTestCaseForUpdate :one
+SELECT is_draft FROM test_cases WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) LockTestCaseForUpdate(ctx context.Context, id uuid.UUID) (sql.NullBool, error) {
+	row := q.db.QueryRowContext(ctx, lockTestCaseForUpdate, id)
+	var is_draft sql.NullBool
+	err := row.Scan(&is_draft)
+	return is_draft, err
+}
+
 const markAssignedTestCaseViewed = `-- name: MarkAssignedTestCaseViewed :exec
 UPDATE test_plan_cases
 SET viewed_at = now()
@@ -7539,6 +7594,28 @@ func (q *Queries) TestCaseGetByAssignedUser(ctx context.Context, arg TestCaseGet
 	return i, err
 }
 
+const testCaseHasClosedRun = `-- name: TestCaseHasClosedRun :one
+SELECT EXISTS (
+    SELECT 1
+    FROM test_runs
+    WHERE test_case_id = $1::uuid
+      AND test_plan_id = NULLIF($2::int, 0)
+      AND is_closed IS TRUE
+)
+`
+
+type TestCaseHasClosedRunParams struct {
+	TestCaseID uuid.UUID
+	TestPlanID int32
+}
+
+func (q *Queries) TestCaseHasClosedRun(ctx context.Context, arg TestCaseHasClosedRunParams) (bool, error) {
+	row := q.db.QueryRowContext(ctx, testCaseHasClosedRun, arg.TestCaseID, arg.TestPlanID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const testCaseInboxFilterOptions = `-- name: TestCaseInboxFilterOptions :many
 WITH inbox AS (
   SELECT DISTINCT tc.project_id, tc.feature_or_module, tp.environment_id, pc.test_plan_id
@@ -7941,26 +8018,6 @@ func (q *Queries) TestCaseListByProjectPaged(ctx context.Context, arg TestCaseLi
 		return nil, err
 	}
 	return items, nil
-}
-
-const testRunHasClosedSibling = `-- name: TestRunHasClosedSibling :one
-SELECT EXISTS (
-    SELECT 1
-    FROM test_runs current_run
-    JOIN test_runs sibling
-      ON sibling.test_case_id = current_run.test_case_id
-     AND sibling.test_plan_id = current_run.test_plan_id
-     AND sibling.id <> current_run.id
-    WHERE current_run.id = $1
-      AND sibling.is_closed IS TRUE
-)
-`
-
-func (q *Queries) TestRunHasClosedSibling(ctx context.Context, id uuid.UUID) (bool, error) {
-	row := q.db.QueryRowContext(ctx, testRunHasClosedSibling, id)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
 }
 
 const transferTestCase = `-- name: TransferTestCase :exec

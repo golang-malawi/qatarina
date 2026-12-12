@@ -893,16 +893,22 @@ SELECT * FROM test_runs WHERE id = $1 FOR UPDATE;
 -- name: GetTestRunResultBySubmissionID :one
 SELECT id FROM test_run_results WHERE test_run_id = $1 AND submission_id = $2;
 
--- name: TestRunHasClosedSibling :one
+-- name: GetTestRunSiblingsForUpdate :many
+SELECT id, is_closed
+FROM test_runs
+WHERE test_case_id = sqlc.arg(test_case_id)::uuid
+  AND test_plan_id = sqlc.arg(test_plan_id)::int
+  AND id <> sqlc.arg(test_run_id)::uuid
+ORDER BY id
+FOR UPDATE;
+
+-- name: TestCaseHasClosedRun :one
 SELECT EXISTS (
     SELECT 1
-    FROM test_runs current_run
-    JOIN test_runs sibling
-      ON sibling.test_case_id = current_run.test_case_id
-     AND sibling.test_plan_id = current_run.test_plan_id
-     AND sibling.id <> current_run.id
-    WHERE current_run.id = $1
-      AND sibling.is_closed IS TRUE
+    FROM test_runs
+    WHERE test_case_id = sqlc.arg(test_case_id)::uuid
+      AND test_plan_id = NULLIF(sqlc.arg(test_plan_id)::int, 0)
+      AND is_closed IS TRUE
 );
 
 -- name: DeleteTestRun :execrows
@@ -1205,6 +1211,9 @@ LIMIT 5;
 
 -- name: IsTestCaseActive :one
 SELECT is_draft FROM test_cases WHERE id = $1;
+
+-- name: LockTestCaseForUpdate :one
+SELECT is_draft FROM test_cases WHERE id = $1 FOR UPDATE;
 
 -- name: ExecuteTestRun :exec
 UPDATE test_runs

@@ -123,6 +123,7 @@ func GetOneTestRun(testRunService services.TestRunService, logger logging.Logger
 //	@Param			request	body		schema.TestRunRequest	true	"Test Run data (feedback fields optional)"
 //	@Success		200		{object}	interface{}
 //	@Failure		400		{object}	problemdetail.ProblemDetail
+//	@Failure		409		{object}	problemdetail.ProblemDetail
 //	@Failure		500		{object}	problemdetail.ProblemDetail
 //	@Router			/v1/test-runs [post]
 func CreateTestRun(testRunService services.TestRunService, logger logging.Logger) fiber.Handler {
@@ -139,7 +140,7 @@ func CreateTestRun(testRunService services.TestRunService, logger logging.Logger
 
 		testRun, err := testRunService.Create(c.Context(), request)
 		if err != nil {
-			if errors.Is(err, services.ErrTestPlanLocked) {
+			if errors.Is(err, services.ErrTestPlanLocked) || errors.Is(err, services.ErrTestCaseClosed) {
 				return problemdetail.Conflict(c, err.Error())
 			}
 			if errors.Is(err, services.ErrModuleFrozen) || errors.Is(err, services.ErrTestCaseDraft) {

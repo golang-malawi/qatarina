@@ -260,6 +260,7 @@ func CreateTestCase(testCaseService services.TestCaseService, projectService ser
 //	@Success		202		{object}	schema.TestRunResponse
 //	@Failure		400		{object}	problemdetail.ProblemDetail
 //	@Failure		404		{object}	problemdetail.ProblemDetail
+//	@Failure		409		{object}	problemdetail.ProblemDetail
 //	@Failure		500		{object}	problemdetail.ProblemDetail
 //	@Router			/v1/test-cases/{test_case_id}/execute [post]
 func ExecuteTestCase(testCaseService services.TestCaseService, testRunService services.TestRunService, logger logging.Logger, cfg *config.Config) fiber.Handler {
@@ -280,6 +281,17 @@ func ExecuteTestCase(testCaseService services.TestCaseService, testRunService se
 			}
 			logger.Error(loggedmodule.ApiTestCases, "failed to parse request data", "error", err)
 			return problemdetail.BadRequest(c, "failed to parse data in request")
+		}
+
+		if err := testRunService.CheckTestCaseExecutionEligibility(c.Context(), testCase.ID.String(), request.TestPlanID); err != nil {
+			if errors.Is(err, services.ErrTestCaseDraft) {
+				return problemdetail.BadRequest(c, err.Error())
+			}
+			if errors.Is(err, services.ErrTestCaseClosed) {
+				return problemdetail.Conflict(c, err.Error())
+			}
+			logger.Error(loggedmodule.ApiTestCases, "failed to check test case execution eligibility", "error", err)
+			return problemdetail.ServerErrorProblem(c, "failed to check test case eligibility")
 		}
 
 		// Resolve relative script path to absolute path

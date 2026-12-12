@@ -5,15 +5,19 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/golang-malawi/qatarina/internal/database/dbsqlc"
+	"github.com/golang-malawi/qatarina/internal/runnerclient"
 	"github.com/golang-malawi/qatarina/internal/schema"
 	"github.com/golang-malawi/qatarina/internal/services"
 	"github.com/google/uuid"
+	"github.com/gorilla/websocket"
 )
 
 func commitRequest(f freezeFixture, runID string, submissionID uuid.UUID, result string) *schema.CommitTestRunResult {
@@ -197,6 +201,180 @@ func TestTestRunCommitRechecksCaseEligibility(t *testing.T) {
 	_, _, err = f.runs.CommitWithResultID(ctx, commitRequest(f, target.ID.String(), uuid.New(), "closed case"))
 	if !errors.Is(err, services.ErrTestCaseClosed) {
 		t.Fatalf("commit case closed by sibling: err = %v, want ErrTestCaseClosed", err)
+	}
+	if err := f.runs.CheckTestCaseExecutionEligibility(ctx, testCase, int32(plan.ID)); !errors.Is(err, services.ErrTestCaseClosed) {
+		t.Fatalf("execute case with a closed sibling: err = %v, want ErrTestCaseClosed", err)
+	}
+}
+
+func TestCreateWithFeedbackRollsBackWhenCaseIsClosed(t *testing.T) {
+	f := newFreezeFixture(t)
+	ctx := context.Background()
+	testCase := f.newTestCase(t, "")
+	plan, err := f.createPlan(testCase)
+	if err != nil {
+		t.Fatalf("create plan: %v", err)
+	}
+	sibling, err := f.createRun(plan.ID, testCase)
+	if err != nil {
+		t.Fatalf("create sibling run: %v", err)
+	}
+	if _, err := f.runs.CloseTestRun(ctx, sibling.ID.String()); err != nil {
+		t.Fatalf("close sibling run: %v", err)
+	}
+
+	actualResult := "initial feedback"
+	state := dbsqlc.TestRunStatePassed
+	_, err = f.runs.Create(ctx, &schema.TestRunRequest{
+		ProjectID:    f.projectID,
+		TestPlanID:   int32(plan.ID),
+		TestCaseID:   testCase,
+		OwnerID:      int32(f.ownerID),
+		TestedByID:   int32(f.ownerID),
+		AssignedToID: int32(f.ownerID),
+		Code:         "CREATE-FEEDBACK-" + uuid.NewString(),
+		ActualResult: &actualResult,
+		ResultState:  &state,
+	})
+	if !errors.Is(err, services.ErrTestCaseClosed) {
+		t.Fatalf("create run with feedback: err = %v, want ErrTestCaseClosed", err)
+	}
+
+	var count int
+	if err := f.db.QueryRow(
+		`SELECT COUNT(*) FROM test_runs WHERE test_case_id = $1 AND test_plan_id = $2`,
+		uuid.MustParse(testCase), plan.ID,
+	).Scan(&count); err != nil {
+		t.Fatalf("count test runs after rejected create: %v", err)
+	}
+	if count != 1 {
+		t.Errorf("test runs after rejected create = %d, want only the existing sibling", count)
+	}
+}
+
+func TestCommitEligibilityLocksCaseAndSiblingRows(t *testing.T) {
+	f := newFreezeFixture(t)
+	ctx := context.Background()
+	testCase := f.newTestCase(t, "")
+	plan, err := f.createPlan(testCase)
+	if err != nil {
+		t.Fatalf("create plan: %v", err)
+	}
+	target, err := f.createRun(plan.ID, testCase)
+	if err != nil {
+		t.Fatalf("create target run: %v", err)
+	}
+	sibling, err := f.createRun(plan.ID, testCase)
+	if err != nil {
+		t.Fatalf("create sibling run: %v", err)
+	}
+
+	caseTx, err := f.db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatalf("begin case-lock transaction: %v", err)
+	}
+	defer caseTx.Rollback()
+	if _, err := dbsqlc.New(caseTx).LockTestCaseForUpdate(ctx, uuid.MustParse(testCase)); err != nil {
+		t.Fatalf("lock test case row: %v", err)
+	}
+	draftTx, err := f.db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatalf("begin draft transaction: %v", err)
+	}
+	if _, err := draftTx.ExecContext(ctx, `SET LOCAL lock_timeout = '100ms'`); err != nil {
+		t.Fatalf("set draft lock timeout: %v", err)
+	}
+	_, err = draftTx.ExecContext(ctx, `UPDATE test_cases SET is_draft = TRUE WHERE id = $1`, uuid.MustParse(testCase))
+	if err == nil || !strings.Contains(strings.ToLower(err.Error()), "lock timeout") {
+		t.Errorf("draft transition while eligibility lock is held: err = %v, want lock timeout", err)
+	}
+	_ = draftTx.Rollback()
+	_ = caseTx.Rollback()
+
+	siblingTx, err := f.db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatalf("begin sibling-lock transaction: %v", err)
+	}
+	defer siblingTx.Rollback()
+	lockedSiblings, err := dbsqlc.New(siblingTx).GetTestRunSiblingsForUpdate(ctx, dbsqlc.GetTestRunSiblingsForUpdateParams{
+		TestCaseID: uuid.MustParse(testCase),
+		TestPlanID: int32(plan.ID),
+		TestRunID:  target.ID,
+	})
+	if err != nil {
+		t.Fatalf("lock sibling rows: %v", err)
+	}
+	if len(lockedSiblings) != 1 {
+		t.Fatalf("locked siblings = %d, want 1", len(lockedSiblings))
+	}
+	closeTx, err := f.db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatalf("begin close transaction: %v", err)
+	}
+	if _, err := closeTx.ExecContext(ctx, `SET LOCAL lock_timeout = '100ms'`); err != nil {
+		t.Fatalf("set close lock timeout: %v", err)
+	}
+	err = dbsqlc.New(closeTx).CloseTestRun(ctx, sibling.ID)
+	if err == nil || !strings.Contains(strings.ToLower(err.Error()), "lock timeout") {
+		t.Errorf("sibling close while eligibility lock is held: err = %v, want lock timeout", err)
+	}
+	_ = closeTx.Rollback()
+	_ = siblingTx.Rollback()
+}
+
+func TestRunnerCompletionLeavesRunOpen(t *testing.T) {
+	f := newFreezeFixture(t)
+	ctx := context.Background()
+	testCase := f.newTestCase(t, "")
+	plan, err := f.createPlan(testCase)
+	if err != nil {
+		t.Fatalf("create plan: %v", err)
+	}
+	run, err := f.createRun(plan.ID, testCase)
+	if err != nil {
+		t.Fatalf("create test run: %v", err)
+	}
+
+	upgrader := websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, err := upgrader.Upgrade(w, r, nil)
+		if err != nil {
+			t.Errorf("upgrade runner websocket: %v", err)
+			return
+		}
+		defer conn.Close()
+		var command map[string]string
+		if err := conn.ReadJSON(&command); err != nil {
+			t.Errorf("read runner command: %v", err)
+			return
+		}
+		if err := conn.WriteJSON(schema.RunnerMessage{Type: "stderr", Content: "runner failure"}); err != nil {
+			t.Errorf("write runner result: %v", err)
+		}
+	}))
+	defer server.Close()
+
+	runnerURL := "ws" + strings.TrimPrefix(server.URL, "http")
+	if err := runnerclient.StreamRunnerAndCommit(f.runs, run.ID.String(), nil, runnerURL, f.ownerID); err != nil {
+		t.Fatalf("stream runner and commit: %v", err)
+	}
+	updated, err := f.runs.GetOneTestRun(ctx, run.ID.String())
+	if err != nil {
+		t.Fatalf("fetch completed run: %v", err)
+	}
+	if updated.IsClosed.Bool {
+		t.Fatal("runner completion closed the test run")
+	}
+	if updated.ResultState != dbsqlc.TestRunStateFailed {
+		t.Errorf("result state = %q, want failed", updated.ResultState)
+	}
+
+	nextRun, err := f.createRun(plan.ID, testCase)
+	if err != nil {
+		t.Fatalf("create next run for same case: %v", err)
+	}
+	if _, err := f.runs.Commit(ctx, commitRequest(f, nextRun.ID.String(), uuid.New(), "next result")); err != nil {
+		t.Fatalf("commit next run for same case: %v", err)
 	}
 }
 
