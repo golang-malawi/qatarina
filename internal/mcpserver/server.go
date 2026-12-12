@@ -51,7 +51,7 @@ func New(cfg *config.Config, logger logging.Logger) *Server {
 		accessService:   accessService,
 		projectService:  services.NewProjectService(rawDB.DB, dbConn, logger, moduleService, accessService),
 		testCaseService: services.NewTestCaseService(rawDB.DB, dbConn, logger),
-		testPlanService: services.NewTestPlanService(dbConn, logger, cfg.Reports.GetDir()),
+		testPlanService: services.NewTestPlanService(rawDB.DB, dbConn, logger, cfg.Reports.GetDir()),
 		testerService:   services.NewTesterService(dbConn, logger),
 		// No tool uploads or reads files, so the services get no storage backend
 		testRunService:  services.NewTestRunService(rawDB.DB, dbConn, logger, nil, cfg.Attachments.GetMaxFileSize()),

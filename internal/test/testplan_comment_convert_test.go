@@ -3,6 +3,7 @@ package test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -18,7 +19,7 @@ import (
 func TestConvertCommentToTestCase(t *testing.T) {
 	db := openTestDB()
 	ctx := context.Background()
-	svc := services.NewTestPlanService(dbsqlc.New(db), logging.NewForTest(), t.TempDir())
+	svc := services.NewTestPlanService(db, dbsqlc.New(db), logging.NewForTest(), t.TempDir())
 
 	var projectID, planID int64
 	_, userID := createTestUser(t, db, newAuthService(t, db), "s3cret-pass")
@@ -27,12 +28,20 @@ func TestConvertCommentToTestCase(t *testing.T) {
 		db.Exec(`DELETE FROM test_plans WHERE id = $1`, planID)
 		db.Exec(`DELETE FROM test_case_sequences WHERE project_id = $1`, projectID)
 		db.Exec(`DELETE FROM projects WHERE id = $1`, projectID)
+		db.Exec(`DELETE FROM orgs WHERE created_by_id = $1`, userID)
 	})
 
 	code := "CV" + uuid.NewString()[:6]
 	if err := db.QueryRow(
-		`INSERT INTO projects (title, code, description, owner_user_id, created_at, updated_at)
-		 VALUES ('Convert comments', $1, 'comment conversion fixture', $2, NOW(), NOW()) RETURNING id`,
+		`WITH org AS (
+		   INSERT INTO orgs (name, created_by_id, created_at, updated_at, is_personal)
+		   VALUES ('Convert comments', $2, NOW(), NOW(), TRUE)
+		   ON CONFLICT (created_by_id) WHERE is_personal DO UPDATE SET updated_at = NOW()
+		   RETURNING id
+		 )
+		 INSERT INTO projects (title, code, description, owner_user_id, created_at, updated_at, org_id)
+		 VALUES ('Convert comments', $1, 'comment conversion fixture', $2, NOW(), NOW(), (SELECT id FROM org))
+		 RETURNING id`,
 		code, userID,
 	).Scan(&projectID); err != nil {
 		t.Fatalf("creating project failed: %v", err)
@@ -51,6 +60,18 @@ func TestConvertCommentToTestCase(t *testing.T) {
 		t.Fatalf("creating test plan failed: %v", err)
 	}
 	planID = plan.ID
+
+	existingID, err := uuid.NewV7()
+	if err != nil {
+		t.Fatalf("creating existing test case ID failed: %v", err)
+	}
+	if _, err := db.Exec(
+		`INSERT INTO test_cases (id, kind, code, title, description, created_by_id, project_id, created_at, updated_at)
+		 VALUES ($1, 'general', $2, 'Existing case', 'pre-sequence fixture', $3, $4, NOW(), NOW())`,
+		existingID, code+"001", userID, projectID,
+	); err != nil {
+		t.Fatalf("creating existing test case failed: %v", err)
+	}
 
 	convert := func(content string) dbsqlc.TestCase {
 		t.Helper()
@@ -81,6 +102,10 @@ func TestConvertCommentToTestCase(t *testing.T) {
 	}
 	if int64(first.ProjectID.Int32) != projectID {
 		t.Errorf("project = %d, want the test plan's project %d", first.ProjectID.Int32, projectID)
+	}
+	nextCode := strings.ToUpper(code) + "002"
+	if first.Code != nextCode {
+		t.Errorf("first code = %q, want next available code %q", first.Code, nextCode)
 	}
 	if first.Code == "" || first.Code == second.Code {
 		t.Errorf("codes %q and %q should be set and differ", first.Code, second.Code)

@@ -35,7 +35,7 @@ func newFreezeFixture(t *testing.T) freezeFixture {
 	queries := dbsqlc.New(db)
 	// reports are written to a temporary directory that Go removes when the test ends
 	f.reportDir = t.TempDir()
-	f.plans = services.NewTestPlanService(queries, logging.NewForTest(), f.reportDir)
+	f.plans = services.NewTestPlanService(db, queries, logging.NewForTest(), f.reportDir)
 	f.runs = services.NewTestRunService(db, queries, logging.NewForTest(), nil, config.DefaultMaxFileSize)
 
 	// runs before the module fixture cleanup removes the project
