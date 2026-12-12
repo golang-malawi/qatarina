@@ -3319,6 +3319,8 @@ export interface components {
             notes?: string;
             /** @description State is the result of the test run */
             result_state: string;
+            /** @description SubmissionID identifies one execution so retries do not create duplicate history. */
+            submission_id?: string;
             test_run_id: string;
             tested_on: string;
         };
@@ -10726,6 +10728,15 @@ export interface operations {
             };
             /** @description Bad Request */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["problemdetail.ProblemDetail"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -84,6 +84,33 @@ const emptyColumnFilters: ColumnFilters = {
 
 type AssignedTestCase = components["schemas"]["schema.AssignedTestCase"];
 
+type SheetExecutionDraft = {
+  submissionId: string;
+  status: "passed" | "failed";
+  resultText: string;
+  expectedResult?: string;
+  environmentId?: number;
+  testedOn: string;
+  attachments: File[];
+};
+
+type PendingSheetExecution = {
+  runId: string;
+  draft: SheetExecutionDraft;
+};
+
+type SheetMutationVariables = {
+  tc: AssignedTestCase;
+  draft: SheetExecutionDraft;
+  runId?: string;
+};
+
+type SheetMutationOutcome = {
+  runId: string;
+  failedUploads: string[];
+  error?: Error;
+};
+
 // Same file types the inbox test case view accepts
 const ATTACHMENT_ACCEPT = ".txt,.md,.pdf,.docx,.jpg,.jpeg,.png,.svg";
 
@@ -93,7 +120,7 @@ const isLocked = (tc: AssignedTestCase) =>
   Boolean(tc.is_draft || tc.is_closed || tc.is_test_plan_closed);
 
 // A row is a test case in a test plan, the same test case can show once per plan,
-// so typed statuses, notes and attachments are kept per row
+// so typed statuses, results and attachments are kept per row
 const rowKey = (tc: AssignedTestCase) => `${tc.test_plan_id ?? 0}:${tc.id ?? ""}`;
 
 // Tickable markdown checklist whose ticks are shared with the inbox test case view
@@ -157,8 +184,12 @@ export function SheetView({
   const setColumnFilter = (key: keyof ColumnFilters, value: string) =>
     setColumnFilters((prev) => ({ ...prev, [key]: value }));
   const [sheetStatuses, setSheetStatuses] = useState<Record<string, "passed" | "failed">>({});
-  const [sheetNotes, setSheetNotes] = useState<Record<string, string>>({});
+  const [sheetResults, setSheetResults] = useState<Record<string, string>>({});
   const [sheetAttachments, setSheetAttachments] = useState<Record<string, File[]>>({});
+  const [pendingExecutions, setPendingExecutions] = useState<Record<string, PendingSheetExecution>>({});
+  const executionInFlight = useRef(false);
+  const setRowResult = (key: string, result: string) =>
+    setSheetResults((prev) => ({ ...prev, [key]: result }));
   const setRowAttachments = (testCaseId: string, files: File[]) =>
     setSheetAttachments((prev) => ({ ...prev, [testCaseId]: files }));
   const [selectedTestCaseForDetails, setSelectedTestCaseForDetails] =
@@ -310,68 +341,104 @@ export function SheetView({
   const executeSheetMutation = useMutation({
     mutationFn: async ({
       tc,
-      status,
-    }: {
-      tc: components["schemas"]["schema.AssignedTestCase"];
-      status: "passed" | "failed";
-    }) => {
-      const resText = t("test_cases.sheet_view.executed_via", "Executed via Sheet View");
-      const noteText = sheetNotes[rowKey(tc)] || "";
-
+      draft,
+      runId: existingRunId,
+    }: SheetMutationVariables): Promise<SheetMutationOutcome> => {
       if (!tc.id) throw new Error("Test case ID is missing.");
-      if (isLocked(tc)) throw new Error("Draft and closed test cases, and test cases of closed test plans, can't be recorded.");
+      if (!draft.resultText.trim()) throw new Error("Observed behaviour (result) is required.");
+      if (isLocked(tc) && !existingRunId) {
+        throw new Error("Draft and closed test cases, and test cases of closed test plans, can't be recorded.");
+      }
       if (!currentUser?.user_id) throw new Error("User ID is missing.");
       if (!tc.project_id || !tc.test_plan_id) {
         throw new Error("Project ID or Test Plan ID is missing.");
       }
 
-      const run = await createTestRun({
-        test_case_id: tc.id,
-        test_plan_id: tc.test_plan_id,
-        project_id: tc.project_id,
-        owner_id: currentUser.user_id,
-        tested_by_id: currentUser.user_id,
-        assigned_to_id: currentUser.user_id,
-      });
+      let runId = existingRunId;
+      if (!runId) {
+        const run = await createTestRun({
+          test_case_id: tc.id,
+          test_plan_id: tc.test_plan_id,
+          project_id: tc.project_id,
+          owner_id: currentUser.user_id,
+          tested_by_id: currentUser.user_id,
+          assigned_to_id: currentUser.user_id,
+        });
+        runId = run.id;
+      }
+      if (!runId) throw new Error("Run ID is missing.");
 
-      if (!run?.id) throw new Error("Run ID is missing.");
-
-      const response = await executeTestRun(run.id, {
-        test_run_id: run.id,
-        result_state: status,
-        actual_result: resText,
-        notes: noteText,
-        // snapshot of the description with the steps the tester ticked, as the inbox view does
-        expected_result: tc.description
-          ? applyChecklistState(
-              tc.description,
-              readChecklistState(descriptionChecklistKey(currentUser.user_id, tc.id), tc.description),
-            )
-          : tc.description,
-        environment_id: tc.environment_id,
-        tested_on: new Date().toISOString(),
-        is_closed: false,
-      });
+      let resultId: string | undefined;
+      try {
+        const response = await executeTestRun(runId, {
+          test_run_id: runId,
+          submission_id: draft.submissionId,
+          result_state: draft.status,
+          actual_result: draft.resultText,
+          expected_result: draft.expectedResult,
+          environment_id: draft.environmentId,
+          tested_on: draft.testedOn,
+          is_closed: false,
+        });
+        if (response.error || !response.response?.ok) {
+          return {
+            runId,
+            failedUploads: [],
+            error: new Error(
+              `Failed to save test result${response.response?.status ? ` (${response.response.status})` : ""}`,
+            ),
+          };
+        }
+        resultId = response.data?.result_id;
+        if (!resultId) {
+          return {
+            runId,
+            failedUploads: [],
+            error: new Error("The server did not return a result ID."),
+          };
+        }
+      } catch (error) {
+        return {
+          runId,
+          failedUploads: [],
+          error: error instanceof Error ? error : new Error(String(error)),
+        };
+      }
 
       // Upload attachments once the result exists. The result is already saved at this
       // point, so report failed uploads separately instead of failing the whole record.
-      const files = sheetAttachments[rowKey(tc)] ?? [];
       const failedUploads: string[] = [];
-      if (files.length > 0) {
-        const resultId = response.data?.result_id;
-        for (const file of files) {
-          try {
-            if (!resultId) throw new Error("Missing result_id");
-            await uploadTestRunAttachment(resultId, file);
-          } catch {
-            failedUploads.push(file.name);
-          }
+      for (const file of draft.attachments) {
+        try {
+          if (!resultId) throw new Error("Missing result_id");
+          await uploadTestRunAttachment(resultId, file);
+        } catch {
+          failedUploads.push(file.name);
         }
       }
 
-      return { failedUploads };
+      return { runId, failedUploads };
     },
-    onSuccess: ({ failedUploads }, variables) => {
+    onSuccess: (outcome, variables) => {
+      if (outcome.error) {
+        const key = rowKey(variables.tc);
+        setPendingExecutions((prev) => ({
+          ...prev,
+          [key]: { runId: outcome.runId, draft: variables.draft },
+        }));
+        toaster.create({
+          title: t("test_cases.toast.error", "Error"),
+          description: t(
+            "test_cases.sheet_view.toast.recovery_error",
+            "Could not confirm the result for run {{runId}}. Use Resume existing run to check it before retrying.",
+            { runId: outcome.runId },
+          ),
+          type: "error",
+        });
+        return;
+      }
+
+      const { failedUploads } = outcome;
       toaster.create({
         title: t("test_cases.toast.success", "Success"),
         description: t("test_cases.sheet_view.toast.success_desc", "Test result recorded via Sheet View"),
@@ -385,6 +452,17 @@ export function SheetView({
         });
       }
       if (variables.tc.id) {
+        const key = rowKey(variables.tc);
+        setPendingExecutions((prev) => {
+          const next = { ...prev };
+          delete next[key];
+          return next;
+        });
+        setSheetResults((prev) =>
+          (prev[key] ?? "") === variables.draft.resultText
+            ? { ...prev, [key]: "" }
+            : prev,
+        );
         setRowAttachments(rowKey(variables.tc), []);
       }
       queryClient.invalidateQueries({ queryKey: ["testCases", "inbox"] });
@@ -405,6 +483,41 @@ export function SheetView({
       });
     },
   });
+
+  const recordSheetResult = (
+    tc: AssignedTestCase,
+    status: "passed" | "failed",
+    resultText: string,
+  ) => {
+    if (executionInFlight.current) return;
+
+    const key = rowKey(tc);
+    const pendingExecution = pendingExecutions[key];
+    const draft = pendingExecution?.draft ?? {
+      submissionId: crypto.randomUUID(),
+      status,
+      resultText,
+      expectedResult: tc.description && tc.id && currentUser?.user_id
+        ? applyChecklistState(
+            tc.description,
+            readChecklistState(descriptionChecklistKey(currentUser?.user_id, tc.id), tc.description),
+          )
+        : tc.description,
+      environmentId: tc.environment_id,
+      testedOn: new Date().toISOString(),
+      attachments: sheetAttachments[key] ?? [],
+    };
+    executionInFlight.current = true;
+    executeSheetMutation.mutate({
+      tc,
+      draft,
+      runId: pendingExecution?.runId,
+    }, {
+      onSettled: () => {
+        executionInFlight.current = false;
+      },
+    });
+  };
 
   if (isPending) {
     return (
@@ -475,12 +588,15 @@ export function SheetView({
             }}
           >
             <Table.Row>
-              <Table.ColumnHeader width="8%">{t("test_cases.column.code", "Code")}</Table.ColumnHeader>
-              <Table.ColumnHeader width="28%">{t("test_cases.column.title", "Title")}</Table.ColumnHeader>
-              <Table.ColumnHeader width="10%">{t("test_cases.column.project", "Project")}</Table.ColumnHeader>
-              <Table.ColumnHeader width="12%">{t("test_cases.column.environment", "Environment")}</Table.ColumnHeader>
-              <Table.ColumnHeader width="9%">{t("test_cases.column.last_result", "Last Result")}</Table.ColumnHeader>
-              <Table.ColumnHeader width="33%">{t("test_cases.column.actions", "Actions")}</Table.ColumnHeader>
+              <Table.ColumnHeader width="7%">{t("test_cases.column.code", "Code")}</Table.ColumnHeader>
+              <Table.ColumnHeader width="16%">{t("test_cases.column.title", "Title")}</Table.ColumnHeader>
+              <Table.ColumnHeader width="18%">{t("test_cases.column.preconditions", "Preconditions")}</Table.ColumnHeader>
+              <Table.ColumnHeader width="8%">{t("test_cases.column.project", "Project")}</Table.ColumnHeader>
+              <Table.ColumnHeader width="10%">{t("test_cases.column.environment", "Environment")}</Table.ColumnHeader>
+              <Table.ColumnHeader width="8%">{t("test_cases.column.last_result", "Last Result")}</Table.ColumnHeader>
+              <Table.ColumnHeader width="9%">{t("test_cases.column.status", "Status")}</Table.ColumnHeader>
+              <Table.ColumnHeader width="16%">{t("test_cases.column.result_and_attachments", "Result / Attachments")}</Table.ColumnHeader>
+              <Table.ColumnHeader width="8%" textAlign="center">{t("test_cases.column.actions", "Actions")}</Table.ColumnHeader>
             </Table.Row>
             {/* Per-column filters */}
             <Table.Row>
@@ -504,6 +620,7 @@ export function SheetView({
                   onChange={(e) => setColumnFilter("title", e.target.value)}
                 />
               </Table.ColumnHeader>
+              <Table.ColumnHeader py={1} px={1} />
               <Table.ColumnHeader py={1} px={1}>
                 <select
                   style={filterSelectStyle}
@@ -549,8 +666,8 @@ export function SheetView({
                   ))}
                 </select>
               </Table.ColumnHeader>
-              {/* Actions are inputs, not data, so they are not filterable */}
-              <Table.ColumnHeader />
+              {/* Status, Result / Attachments and Action are inputs, not data, so they are not filterable */}
+              <Table.ColumnHeader colSpan={3} />
             </Table.Row>
           </Table.Header>
 
@@ -570,18 +687,20 @@ export function SheetView({
                     environmentMap={environmentMap}
                     sheetStatuses={sheetStatuses}
                     setSheetStatuses={setSheetStatuses}
-                    sheetNotes={sheetNotes}
-                    setSheetNotes={setSheetNotes}
+                    resultText={sheetResults[rowKey(tc)] ?? ""}
+                    onResultChange={(result) => setRowResult(rowKey(tc), result)}
                     attachments={sheetAttachments[rowKey(tc)] ?? []}
                     onAttachmentsChange={(files) => tc.id && setRowAttachments(rowKey(tc), files)}
+                    pendingExecution={pendingExecutions[rowKey(tc)]}
                     onViewDetails={() => setSelectedTestCaseForDetails(tc)}
+                    onRecord={(status, resultText) => recordSheetResult(tc, status, resultText)}
                     executeMutation={executeSheetMutation}
                   />
                 );
               })
             ) : (
               <Table.Row>
-                <Table.Cell colSpan={6} textAlign="center" color="fg.muted" py={6}>
+                <Table.Cell colSpan={9} textAlign="center" color="fg.muted" py={6}>
                   {isFiltering
                     ? t("test_cases.sheet_view.filter.no_matches", "No test cases match the filters.")
                     : t("test_cases.sheet_view.empty", "No test cases found.")}
@@ -591,7 +710,7 @@ export function SheetView({
 
             {isFetchingNextPage && (
               <Table.Row>
-                <Table.Cell colSpan={6} textAlign="center" py={3} color="fg.muted" fontSize="xs">
+                <Table.Cell colSpan={9} textAlign="center" py={3} color="fg.muted" fontSize="xs">
                   {t("test_cases.sheet_view.loading_more", "Loading more test cases...")}
                 </Table.Cell>
               </Table.Row>
@@ -789,11 +908,13 @@ interface TestCaseRowProps {
   environmentMap: Record<number, string>;
   sheetStatuses: Record<string, "passed" | "failed">;
   setSheetStatuses: React.Dispatch<React.SetStateAction<Record<string, "passed" | "failed">>>;
-  sheetNotes: Record<string, string>;
-  setSheetNotes: React.Dispatch<React.SetStateAction<Record<string, string>>>;
+  resultText: string;
+  onResultChange: (result: string) => void;
   attachments: File[];
   onAttachmentsChange: (files: File[]) => void;
+  pendingExecution?: PendingSheetExecution;
   onViewDetails: () => void;
+  onRecord: (status: "passed" | "failed", resultText: string) => void;
   executeMutation: any;
 }
 
@@ -807,17 +928,20 @@ const TestCaseRow = React.forwardRef<HTMLTableRowElement, TestCaseRowProps>(
       environmentMap,
       sheetStatuses,
       setSheetStatuses,
-      sheetNotes,
-      setSheetNotes,
+      resultText,
+      onResultChange,
       attachments,
       onAttachmentsChange,
+      pendingExecution,
       onViewDetails,
+      onRecord,
       executeMutation,
     },
     ref
   ) {
     const { t } = useTranslation();
     const locked = isLocked(tc);
+    const hasResultText = resultText.trim().length > 0;
     const attachmentInputRef = useRef<HTMLInputElement | null>(null);
     const lockedReason = tc.is_test_plan_closed
       ? t("test_cases.sheet_view.locked_plan_closed", "This test plan is closed. Results can no longer be recorded.")
@@ -873,6 +997,11 @@ const TestCaseRow = React.forwardRef<HTMLTableRowElement, TestCaseRowProps>(
           </Flex>
         </Table.Cell>
 
+        {/* Preconditions Column */}
+        <Table.Cell border="1px solid" borderColor="border" fontSize="xs" py={1} px={2}>
+          {tc.preconditions || ""}
+        </Table.Cell>
+
         <Table.Cell border="1px solid" borderColor="border" fontSize="xs" py={1} px={2}>
           {projectMap[tc.project_id ?? -1] ?? t("common.unknown", "Unknown")}
         </Table.Cell>
@@ -913,131 +1042,145 @@ const TestCaseRow = React.forwardRef<HTMLTableRowElement, TestCaseRowProps>(
           </Badge>
         </Table.Cell>
 
-        {/* Actions Column: status, comment, attachments and Record in one place */}
+        {/* Status Column */}
+        <Table.Cell border="1px solid" borderColor="border" py={1} px={2}>
+          <select
+            style={selectStyle}
+            value={sheetStatuses[rowKey(tc)] || ""}
+            disabled={locked || Boolean(pendingExecution)}
+            aria-label={t("test_cases.column.status", "Status")}
+            title={locked ? lockedReason : undefined}
+            onChange={(e: React.ChangeEvent<HTMLSelectElement>) =>
+              setSheetStatuses({
+                ...sheetStatuses,
+                [rowKey(tc)]: e.target.value as "passed" | "failed",
+              })
+            }
+          >
+            <option value="">{t("test_cases.sheet_view.status_placeholder", "Status...")}</option>
+            <option value="passed">{t("test_plans.filter.passed", "Passed")}</option>
+            <option value="failed">{t("test_plans.filter.failed", "Failed")}</option>
+          </select>
+        </Table.Cell>
+
+        {/* Result and Attachments Column */}
         <Table.Cell border="1px solid" borderColor="border" p={1}>
-          <Flex direction="column" gap={1}>
-            <Flex gap={1} align="center">
-              <select
-                style={{ ...selectStyle, flex: 1, minWidth: 0 }}
-                aria-label={t("test_cases.column.status", "Status")}
-                value={sheetStatuses[rowKey(tc)] || ""}
-                disabled={locked}
-                title={locked ? lockedReason : undefined}
-                onChange={(e: React.ChangeEvent<HTMLSelectElement>) =>
-                  setSheetStatuses({
-                    ...sheetStatuses,
-                    [rowKey(tc)]: e.target.value as "passed" | "failed",
-                  })
+          <Textarea
+            size="xs"
+            placeholder={t("test_cases.sheet_view.result_label", "Observed behaviour (result)")}
+            aria-label={t("test_cases.sheet_view.result_label", "Observed behaviour (result)")}
+            aria-required="true"
+            value={resultText}
+            onChange={(e) => onResultChange(e.target.value)}
+            disabled={locked || Boolean(pendingExecution)}
+            rows={2}
+            minH="42px"
+            p={1.5}
+            fontSize="12px"
+            lineHeight="short"
+            resize="vertical"
+            w="100%"
+          />
+          <Flex align="center" gap={1} mt={1} wrap="wrap">
+            <input
+              ref={attachmentInputRef}
+              type="file"
+              multiple
+              accept={ATTACHMENT_ACCEPT}
+              hidden
+              disabled={executeMutation.isPending || Boolean(pendingExecution)}
+              onChange={(e) => {
+                const picked = Array.from(e.currentTarget.files ?? []);
+                // Add to the files already chosen, skipping the same file picked twice
+                const merged = [...attachments];
+                for (const file of picked) {
+                  if (!merged.some((f) => f.name === file.name && f.size === file.size)) {
+                    merged.push(file);
+                  }
                 }
-              >
-                <option value="">{t("test_cases.sheet_view.status_placeholder", "Status...")}</option>
-                <option value="passed">{t("test_plans.filter.passed", "Passed")}</option>
-                <option value="failed">{t("test_plans.filter.failed", "Failed")}</option>
-              </select>
-              <Button
-                size="2xs"
-                colorPalette="brand"
-                flexShrink={0}
-                disabled={locked || !sheetStatuses[rowKey(tc)]}
-                title={locked ? lockedReason : undefined}
-                loading={executeMutation.isPending}
-                onClick={() => {
-                  const chosenStatus = sheetStatuses[rowKey(tc)];
-                  if (chosenStatus) {
-                    executeMutation.mutate({ tc, status: chosenStatus });
-                  }
-                }}
-              >
-                {t("test_cases.sheet_view.record", "Record")}
-              </Button>
-            </Flex>
-            <Textarea
-              size="xs"
-              placeholder={t("test_cases.sheet_view.comments_placeholder", "Comments...")}
-              aria-label={t("test_cases.column.comments", "Comments")}
-              value={sheetNotes[rowKey(tc)] || ""}
-              disabled={locked}
-              borderRadius="2px"
-              borderColor="border.emphasized"
-              bg="bg.surface"
-              rows={2}
-              minH="42px"
-              p={1.5}
-              fontSize="12px"
-              lineHeight="short"
-              resize="none"
-              w="100%"
-              onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) =>
-                setSheetNotes({
-                  ...sheetNotes,
-                  [rowKey(tc)]: e.target.value,
-                })
-              }
+                onAttachmentsChange(merged);
+                // Allow picking the same file again after clearing
+                e.currentTarget.value = "";
+              }}
             />
-            <Flex align="center" gap={1} wrap="wrap">
-              <input
-                ref={attachmentInputRef}
-                type="file"
-                multiple
-                accept={ATTACHMENT_ACCEPT}
-                hidden
-                onChange={(e) => {
-                  const picked = Array.from(e.currentTarget.files ?? []);
-                  // Add to the files already chosen, skipping the same file picked twice
-                  const merged = [...attachments];
-                  for (const file of picked) {
-                    if (!merged.some((f) => f.name === file.name && f.size === file.size)) {
-                      merged.push(file);
-                    }
-                  }
-                  onAttachmentsChange(merged);
-                  // Allow picking the same file again after clearing
-                  e.currentTarget.value = "";
-                }}
-              />
-              <Button
-                size="2xs"
-                variant="ghost"
-                colorPalette="brand"
-                h="18px"
-                px={1}
-                disabled={locked}
-                onClick={() => attachmentInputRef.current?.click()}
-              >
-                <IconPaperclip size={12} />
-                {t("test_cases.sheet_view.attach", "Attach")}
-              </Button>
-              {attachments.length > 0 && (
-                <>
-                  <Text
-                    fontSize="2xs"
-                    color="fg.muted"
-                    truncate
-                    maxW="140px"
-                    title={attachments.map((f) => f.name).join(", ")}
-                  >
-                    {attachments.length === 1
-                      ? attachments[0].name
-                      : t("test_cases.sheet_view.files_selected", "{{count}} files", {
-                          count: attachments.length,
-                        })}
-                  </Text>
-                  <Button
-                    size="2xs"
-                    variant="ghost"
-                    h="18px"
-                    minW="18px"
-                    px={0}
-                    aria-label={t("test_cases.sheet_view.clear_attachments", "Remove attachments")}
-                    title={t("test_cases.sheet_view.clear_attachments", "Remove attachments")}
-                    onClick={() => onAttachmentsChange([])}
-                  >
-                    <IconX size={12} />
-                  </Button>
-                </>
-              )}
-            </Flex>
+            <Button
+              size="2xs"
+              variant="ghost"
+              colorPalette="brand"
+              h="18px"
+              px={1}
+              disabled={locked || executeMutation.isPending || Boolean(pendingExecution)}
+              onClick={() => attachmentInputRef.current?.click()}
+            >
+              <IconPaperclip size={12} />
+              {t("test_cases.sheet_view.attach", "Attach")}
+            </Button>
+            {attachments.length > 0 && (
+              <>
+                <Text
+                  fontSize="2xs"
+                  color="fg.muted"
+                  truncate
+                  maxW="140px"
+                  title={attachments.map((f) => f.name).join(", ")}
+                >
+                  {attachments.length === 1
+                    ? attachments[0].name
+                    : t("test_cases.sheet_view.files_selected", "{{count}} files", {
+                        count: attachments.length,
+                      })}
+                </Text>
+                <Button
+                  size="2xs"
+                  variant="ghost"
+                  h="18px"
+                  minW="18px"
+                  px={0}
+                  aria-label={t("test_cases.sheet_view.clear_attachments", "Remove attachments")}
+                  title={t("test_cases.sheet_view.clear_attachments", "Remove attachments")}
+                  disabled={executeMutation.isPending || Boolean(pendingExecution)}
+                  onClick={() => onAttachmentsChange([])}
+                >
+                  <IconX size={12} />
+                </Button>
+              </>
+            )}
           </Flex>
+        </Table.Cell>
+
+        {/* Action Column */}
+        <Table.Cell border="1px solid" borderColor="border" textAlign="center" py={1} px={1}>
+          <Button
+            size="2xs"
+            colorPalette="brand"
+            disabled={
+              executeMutation.isPending ||
+              (locked && !pendingExecution) ||
+              (!pendingExecution && (!sheetStatuses[rowKey(tc)] || !hasResultText))
+            }
+            title={locked && !pendingExecution ? lockedReason : undefined}
+            loading={executeMutation.isPending}
+            onClick={() => {
+              const status = pendingExecution?.draft.status ?? sheetStatuses[rowKey(tc)];
+              const draftResult = pendingExecution?.draft.resultText ?? resultText;
+              if (status) {
+                onRecord(status, draftResult);
+              }
+            }}
+          >
+            {pendingExecution
+              ? t("test_cases.sheet_view.resume_run", "Resume existing run")
+              : t("test_cases.sheet_view.record", "Record")}
+          </Button>
+          {pendingExecution && (
+            <Text role="status" fontSize="2xs" color="fg.error" mt={1} wordBreak="break-all">
+              {t(
+                "test_cases.sheet_view.run_recovery_pending",
+                "Run {{runId}} needs confirmation. Resume to check its saved result or retry it.",
+                { runId: pendingExecution.runId },
+              )}
+            </Text>
+          )}
         </Table.Cell>
       </Table.Row>
     );

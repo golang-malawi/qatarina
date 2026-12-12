@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"path"
 	"path/filepath"
+	"sort"
 	"time"
 
 	"github.com/golang-malawi/qatarina/internal/common"
@@ -28,6 +29,7 @@ type TestRunService interface {
 	CommitWithResultID(context.Context, *schema.CommitTestRunResult) (*dbsqlc.TestRun, string, error)
 	CommitBulk(context.Context, *schema.BulkCommitTestResults) (bool, error)
 	Create(context.Context, *schema.TestRunRequest) (*dbsqlc.TestRun, error)
+	CheckTestCaseExecutionEligibility(context.Context, string, int32) error
 	GetOneTestRun(context.Context, string) (*dbsqlc.TestRun, error)
 	// CreateFromFailedTest records tests without necessarily first creating TestCases.
 	//
@@ -54,6 +56,13 @@ type TestRunService interface {
 	// ListComments lists a test run's comments, oldest first
 	ListComments(ctx context.Context, testRunID string) ([]schema.TestRunComment, error)
 }
+
+var (
+	ErrTestRunClosed          = errors.New("test run is closed")
+	ErrTestCaseClosed         = errors.New("test case is closed in its plan")
+	ErrDuplicateTestRunInBulk = errors.New("duplicate test_run_id in bulk commit")
+	ErrInvalidSubmissionID    = errors.New("invalid submission_id")
+)
 
 type testRunService struct {
 	db          *sql.DB
@@ -84,11 +93,26 @@ func (t *testRunService) Create(ctx context.Context, request *schema.TestRunRequ
 	if err != nil {
 		return nil, fmt.Errorf("invalid test case id: %w", err)
 	}
-	if err := ensureNotInFrozenModules(ctx, t.queries, []uuid.UUID{testCaseID}); err != nil {
+
+	tx, err := t.db.BeginTx(ctx, nil)
+	if err != nil {
 		return nil, err
 	}
-	if err := ensureNotDrafts(ctx, t.queries, []uuid.UUID{testCaseID}); err != nil {
+	defer tx.Rollback()
+
+	queries := dbsqlc.New(tx)
+	if err := ensureNotInFrozenModules(ctx, queries, []uuid.UUID{testCaseID}); err != nil {
 		return nil, err
+	}
+	if err := ensureNotDrafts(ctx, queries, []uuid.UUID{testCaseID}); err != nil {
+		return nil, err
+	}
+	isDraft, err := queries.LockTestCaseForUpdate(ctx, testCaseID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to lock test case eligibility: %w", err)
+	}
+	if isDraft.Valid && isDraft.Bool {
+		return nil, ErrTestCaseDraft
 	}
 
 	// Determine result state: use provided state, or default to pending if no feedback provided
@@ -99,7 +123,7 @@ func (t *testRunService) Create(ctx context.Context, request *schema.TestRunRequ
 
 	var planID sql.NullInt32
 	if request.TestPlanID > 0 {
-		if err := ensureTestPlanNotLocked(ctx, t.queries, int64(request.TestPlanID)); err != nil {
+		if err := ensureTestPlanNotLocked(ctx, queries, int64(request.TestPlanID)); err != nil {
 			return nil, err
 		}
 		planID = sql.NullInt32{Int32: request.TestPlanID, Valid: true}
@@ -107,7 +131,7 @@ func (t *testRunService) Create(ctx context.Context, request *schema.TestRunRequ
 		planID = sql.NullInt32{Valid: false}
 	}
 
-	_, err = t.queries.CreateNewTestRun(ctx, dbsqlc.CreateNewTestRunParams{
+	_, err = queries.CreateNewTestRun(ctx, dbsqlc.CreateNewTestRunParams{
 		ID:            id,
 		ProjectID:     request.ProjectID,
 		TestPlanID:    planID,
@@ -122,6 +146,11 @@ func (t *testRunService) Create(ctx context.Context, request *schema.TestRunRequ
 	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to create test run: %w", err)
+	}
+
+	run, err := queries.GetTestRun(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("failed to fetch created test run: %w", err)
 	}
 
 	// If feedback is provided (actual_result or result_state), record it immediately
@@ -157,17 +186,18 @@ func (t *testRunService) Create(ctx context.Context, request *schema.TestRunRequ
 			IsClosed:       false,
 		}
 
-		// Commit the results
-		_, err = t.Commit(ctx, commitRequest)
+		submissionID, err := parseCommitSubmissionID(commitRequest)
 		if err != nil {
-			// Log error but don't fail - test run was created successfully
-			t.logger.Error("failed to commit initial feedback", "error", err, "testRunID", id)
+			return nil, err
+		}
+		run, _, err = t.commitTestRunResult(ctx, queries, run, commitRequest, submissionID)
+		if err != nil {
+			return nil, err
 		}
 	}
 
-	run, err := t.queries.GetTestRun(ctx, id)
-	if err != nil {
-		return nil, fmt.Errorf("failed to fetch created test run: %w", err)
+	if err := tx.Commit(); err != nil {
+		return nil, err
 	}
 
 	return &run, nil
@@ -192,18 +222,103 @@ func (t *testRunService) Commit(ctx context.Context, request *schema.CommitTestR
 // CommitWithResultID implements TestRunService. It also returns the ID of the
 // test_run_results row it creates, so attachments can be linked to it.
 func (t *testRunService) CommitWithResultID(ctx context.Context, request *schema.CommitTestRunResult) (*dbsqlc.TestRun, string, error) {
-	testRun, err := t.queries.GetTestRun(ctx, uuid.MustParse(request.TestRunID))
+	submissionID, err := parseCommitSubmissionID(request)
 	if err != nil {
 		return nil, "", err
 	}
+
+	tx, err := t.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, "", err
+	}
+	defer tx.Rollback()
+
+	queries := dbsqlc.New(tx)
+	runID := uuid.MustParse(request.TestRunID)
+	testRun, err := queries.GetTestRun(ctx, runID)
+	if err != nil {
+		return nil, "", err
+	}
+	if _, err := queries.LockTestCaseForUpdate(ctx, testRun.TestCaseID); err != nil {
+		return nil, "", fmt.Errorf("failed to lock test case eligibility: %w", err)
+	}
+	testRun, err = queries.GetTestRunForUpdate(ctx, runID)
+	if err != nil {
+		return nil, "", err
+	}
+
+	testRun, resultID, err := t.commitTestRunResult(ctx, queries, testRun, request, submissionID)
+	if err != nil {
+		return nil, "", err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, "", err
+	}
+	return &testRun, resultID, nil
+}
+
+func parseCommitSubmissionID(request *schema.CommitTestRunResult) (uuid.UUID, error) {
+	if request.SubmissionID == "" {
+		submissionID := uuid.New()
+		request.SubmissionID = submissionID.String()
+		return submissionID, nil
+	}
+	submissionID, err := uuid.Parse(request.SubmissionID)
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("%w: %v", ErrInvalidSubmissionID, err)
+	}
+	return submissionID, nil
+}
+
+func (t *testRunService) commitTestRunResult(
+	ctx context.Context,
+	queries *dbsqlc.Queries,
+	testRun dbsqlc.TestRun,
+	request *schema.CommitTestRunResult,
+	submissionID uuid.UUID,
+) (dbsqlc.TestRun, string, error) {
+	resultID, err := queries.GetTestRunResultBySubmissionID(ctx, dbsqlc.GetTestRunResultBySubmissionIDParams{
+		TestRunID:    testRun.ID,
+		SubmissionID: uuid.NullUUID{UUID: submissionID, Valid: true},
+	})
+	if err == nil {
+		return testRun, resultID.String(), nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return dbsqlc.TestRun{}, "", fmt.Errorf("failed to find existing test run submission: %w", err)
+	}
+
+	if testRun.IsClosed.Valid && testRun.IsClosed.Bool {
+		return dbsqlc.TestRun{}, "", ErrTestRunClosed
+	}
 	if testRun.TestPlanID.Valid {
-		if err := ensureTestPlanNotLocked(ctx, t.queries, int64(testRun.TestPlanID.Int32)); err != nil {
-			return nil, "", err
+		if err := ensureTestPlanNotLocked(ctx, queries, int64(testRun.TestPlanID.Int32)); err != nil {
+			return dbsqlc.TestRun{}, "", err
+		}
+	}
+	isDraft, err := queries.IsTestCaseActive(ctx, testRun.TestCaseID)
+	if err != nil {
+		return dbsqlc.TestRun{}, "", fmt.Errorf("failed to check whether the test case is active: %w", err)
+	}
+	if isDraft.Valid && isDraft.Bool {
+		return dbsqlc.TestRun{}, "", ErrTestCaseDraft
+	}
+	siblings, err := queries.GetTestRunSiblingsForUpdate(ctx, dbsqlc.GetTestRunSiblingsForUpdateParams{
+		TestCaseID: testRun.TestCaseID,
+		TestPlanID: testRun.TestPlanID.Int32,
+		TestRunID:  testRun.ID,
+	})
+	if err != nil {
+		return dbsqlc.TestRun{}, "", fmt.Errorf("failed to lock sibling test runs: %w", err)
+	}
+	for _, sibling := range siblings {
+		if sibling.IsClosed.Valid && sibling.IsClosed.Bool {
+			return dbsqlc.TestRun{}, "", ErrTestCaseClosed
 		}
 	}
 
-	_, err = t.queries.CommitTestRunResult(ctx, dbsqlc.CommitTestRunResultParams{
-		ID:             uuid.MustParse(request.TestRunID),
+	_, err = queries.CommitTestRunResult(ctx, dbsqlc.CommitTestRunResultParams{
+		ID:             testRun.ID,
 		TestedByID:     common.NewNullInt32(int32(request.UserID)),
 		Notes:          request.Notes,
 		UpdatedAt:      common.NullTime(time.Now()),
@@ -214,15 +329,20 @@ func (t *testRunService) CommitWithResultID(ctx context.Context, request *schema
 		ExpectedResult: common.NullString(cmp.Or(request.ExpectedResult, testRun.ExpectedResult.String)),
 		EnvironmentID:  common.NewNullInt32(request.EnvironmentID),
 	})
-
 	if err != nil {
-		return nil, "", err
+		if errors.Is(err, sql.ErrNoRows) {
+			return dbsqlc.TestRun{}, "", ErrTestRunClosed
+		}
+		return dbsqlc.TestRun{}, "", fmt.Errorf("failed to update test run: %w", err)
 	}
 
-	// Update the test_runs_results for historical logging
-	resultID, err := t.queries.InsertTestRunResult(ctx, dbsqlc.InsertTestRunResultParams{
-		ID:         uuid.New(),
-		TestRunID:  uuid.MustParse(request.TestRunID),
+	resultID, err = queries.InsertTestRunResult(ctx, dbsqlc.InsertTestRunResultParams{
+		ID:        uuid.New(),
+		TestRunID: testRun.ID,
+		SubmissionID: uuid.NullUUID{
+			UUID:  submissionID,
+			Valid: true,
+		},
 		Status:     request.State,
 		Result:     request.ActualResult,
 		Notes:      common.NullString(request.Notes),
@@ -232,39 +352,99 @@ func (t *testRunService) CommitWithResultID(ctx context.Context, request *schema
 		UpdatedAt:  time.Now(),
 	})
 	if err != nil {
-		return nil, "", fmt.Errorf("failed to insert to test_run_results: %w", err)
+		return dbsqlc.TestRun{}, "", fmt.Errorf("failed to insert to test_run_results: %w", err)
 	}
 
-	testRun, err = t.queries.GetTestRun(ctx, uuid.MustParse(request.TestRunID))
+	testRun, err = queries.GetTestRun(ctx, testRun.ID)
 	if err != nil {
-		return nil, "", err
+		return dbsqlc.TestRun{}, "", fmt.Errorf("failed to fetch updated test run: %w", err)
 	}
-	return &testRun, resultID.String(), nil
+	return testRun, resultID.String(), nil
 }
 
 // CommitBulk implements TestRunService.
 func (t *testRunService) CommitBulk(ctx context.Context, bulkRequest *schema.BulkCommitTestResults) (bool, error) {
-	// Check every test run first so results are not saved for only part of the batch
-	for _, request := range bulkRequest.TestResults {
+	runIDs := make([]uuid.UUID, 0, len(bulkRequest.TestResults))
+	seenRunIDs := make(map[uuid.UUID]struct{}, len(bulkRequest.TestResults))
+	for i := range bulkRequest.TestResults {
+		request := &bulkRequest.TestResults[i]
 		runID, err := uuid.Parse(request.TestRunID)
 		if err != nil {
 			return false, fmt.Errorf("invalid test run id %q: %w", request.TestRunID, err)
 		}
-		if err := t.ensureTestRunNotLocked(ctx, runID); err != nil {
+		if _, exists := seenRunIDs[runID]; exists {
+			return false, fmt.Errorf("%w: %q", ErrDuplicateTestRunInBulk, request.TestRunID)
+		}
+		seenRunIDs[runID] = struct{}{}
+		runIDs = append(runIDs, runID)
+		if _, err := parseCommitSubmissionID(request); err != nil {
 			return false, err
 		}
 	}
-	for _, request := range bulkRequest.TestResults {
+
+	tx, err := t.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback()
+
+	queries := dbsqlc.New(tx)
+	sort.Slice(runIDs, func(i, j int) bool {
+		return runIDs[i].String() < runIDs[j].String()
+	})
+	runs := make(map[uuid.UUID]dbsqlc.TestRun, len(runIDs))
+	caseIDsByID := make(map[uuid.UUID]struct{}, len(runIDs))
+	for _, runID := range runIDs {
+		testRun, err := queries.GetTestRun(ctx, runID)
+		if errors.Is(err, sql.ErrNoRows) {
+			return false, ErrNotFound
+		}
+		if err != nil {
+			return false, fmt.Errorf("failed to fetch test run: %w", err)
+		}
+		caseIDsByID[testRun.TestCaseID] = struct{}{}
+	}
+	caseIDs := make([]uuid.UUID, 0, len(caseIDsByID))
+	for caseID := range caseIDsByID {
+		caseIDs = append(caseIDs, caseID)
+	}
+	sort.Slice(caseIDs, func(i, j int) bool {
+		return caseIDs[i].String() < caseIDs[j].String()
+	})
+	for _, caseID := range caseIDs {
+		if _, err := queries.LockTestCaseForUpdate(ctx, caseID); err != nil {
+			return false, fmt.Errorf("failed to lock test case eligibility: %w", err)
+		}
+	}
+	for _, runID := range runIDs {
+		testRun, err := queries.GetTestRunForUpdate(ctx, runID)
+		if errors.Is(err, sql.ErrNoRows) {
+			return false, ErrNotFound
+		}
+		if err != nil {
+			return false, fmt.Errorf("failed to lock test run: %w", err)
+		}
+		runs[runID] = testRun
+	}
+
+	for i := range bulkRequest.TestResults {
+		request := &bulkRequest.TestResults[i]
 		request.UserID = bulkRequest.UserID
-		_, err := t.Commit(ctx, &request)
+		runID, _ := uuid.Parse(request.TestRunID)
+		submissionID, _ := uuid.Parse(request.SubmissionID)
+		updatedRun, _, err := t.commitTestRunResult(ctx, queries, runs[runID], request, submissionID)
 		if err != nil {
 			return false, err
 		}
+		runs[runID] = updatedRun
+	}
+	if err := tx.Commit(); err != nil {
+		return false, err
 	}
 	return true, nil
 }
 
-// ensureTestRunNotLocked returns ErrTestPlanLocked if the test run belongs to a locked test plan
+// ensureTestRunNotLocked returns ErrTestPlanLocked if the test run belongs to a locked test plan.
 func (t *testRunService) ensureTestRunNotLocked(ctx context.Context, testRunID uuid.UUID) error {
 	locked, err := t.queries.IsTestRunPlanLocked(ctx, testRunID)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -388,6 +568,34 @@ func (t *testRunService) IsTestCaseActive(ctx context.Context, caseID string) (b
 		return false, nil
 	}
 	return true, nil
+}
+
+func (t *testRunService) CheckTestCaseExecutionEligibility(ctx context.Context, caseID string, testPlanID int32) error {
+	id, err := uuid.Parse(caseID)
+	if err != nil {
+		return fmt.Errorf("invalid test case id: %w", err)
+	}
+	isDraft, err := t.queries.IsTestCaseActive(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("failed to check test case eligibility: %w", err)
+	}
+	if isDraft.Valid && isDraft.Bool {
+		return ErrTestCaseDraft
+	}
+	hasClosedRun, err := t.queries.TestCaseHasClosedRun(ctx, dbsqlc.TestCaseHasClosedRunParams{
+		TestCaseID: id,
+		TestPlanID: testPlanID,
+	})
+	if err != nil {
+		return fmt.Errorf("failed to check closed test runs: %w", err)
+	}
+	if hasClosedRun {
+		return ErrTestCaseClosed
+	}
+	return nil
 }
 
 func (t *testRunService) CloseTestRun(ctx context.Context, testRunID string) (*dbsqlc.TestRun, error) {

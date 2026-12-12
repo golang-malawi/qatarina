@@ -446,6 +446,10 @@ components:
           - TestRunStatePassed
           - TestRunStateFailed
           - TestRunStateBlocked
+        submission_id:
+          description: SubmissionID identifies one execution so retries do not create
+            duplicate history.
+          type: string
         test_run_id:
           type: string
         tested_on:
@@ -6090,6 +6094,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/problemdetail.ProblemDetail'
           description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Conflict
         "500":
           content:
             application/json:
@@ -8055,6 +8065,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/problemdetail.ProblemDetail'
           description: Bad Request
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Conflict
         "500":
           content:
             application/json:
@@ -8326,6 +8342,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/problemdetail.ProblemDetail'
           description: Bad Request
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Conflict
         "500":
           content:
             application/json:
