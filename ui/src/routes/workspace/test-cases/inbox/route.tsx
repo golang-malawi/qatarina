@@ -89,14 +89,56 @@ function TestCasePageInbox() {
   // null means "use the default responsive width" until the user explicitly resizes
   const [customLeftWidth, setCustomLeftWidth] = useState<number | null>(readStoredLeftWidth);
   const [isDragging, setIsDragging] = useState(false);
+  const [containerWidth, setContainerWidth] = useState<number | null>(null);
 
-  const clampLeftWidth = useCallback((desiredWidth: number) => {
-    const containerWidth = splitContainerRef.current?.getBoundingClientRect().width;
-    const maxLeftWidth = containerWidth
-      ? Math.max(MIN_LEFT_WIDTH, containerWidth - MIN_RIGHT_WIDTH)
-      : 640;
-    return Math.min(Math.max(desiredWidth, MIN_LEFT_WIDTH), maxLeftWidth);
-  }, []);
+  // The suggest form opens in the right-hand pane, which only the list layout has
+  const isGrid = view === "grid" && !pathname.endsWith("/inbox/suggest");
+
+  useEffect(() => {
+    if (isGrid) return;
+    const el = splitContainerRef.current;
+    if (!el) return;
+
+    const updateWidth = () => {
+      setContainerWidth(el.getBoundingClientRect().width);
+    };
+
+    updateWidth();
+
+    if (typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", updateWidth);
+      return () => window.removeEventListener("resize", updateWidth);
+    }
+
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (entry) {
+        setContainerWidth(entry.contentRect.width);
+      }
+    });
+
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [isGrid]);
+
+  const canFitSplit =
+    containerWidth === null ||
+    containerWidth === 0 ||
+    containerWidth >= MIN_LEFT_WIDTH + MIN_RIGHT_WIDTH;
+  const isStacked = !canFitSplit;
+
+  const clampLeftWidth = useCallback(
+    (desiredWidth: number) => {
+      const measuredWidth =
+        containerWidth ?? splitContainerRef.current?.getBoundingClientRect().width;
+      const maxLeftWidth =
+        measuredWidth && measuredWidth > 0
+          ? Math.max(MIN_LEFT_WIDTH, measuredWidth - MIN_RIGHT_WIDTH)
+          : 640;
+      return Math.min(Math.max(desiredWidth, MIN_LEFT_WIDTH), maxLeftWidth);
+    },
+    [containerWidth],
+  );
 
   const persistLeftWidth = useCallback((width: number | null) => {
     try {
@@ -110,9 +152,10 @@ function TestCasePageInbox() {
     }
   }, []);
 
-  const activeLeftWidth = customLeftWidth ?? getResponsiveDefaultLeftWidth();
+  const activeLeftWidth = clampLeftWidth(customLeftWidth ?? getResponsiveDefaultLeftWidth());
 
   const handleDividerPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (isStacked) return;
     if (e.button !== 0 && e.pointerType === "mouse") return;
     e.preventDefault();
     setIsDragging(true);
@@ -205,13 +248,19 @@ function TestCasePageInbox() {
     return map;
   }, [filterOptions]);
 
-  // The suggest form opens in the right-hand pane, which only the list layout has
-  const isGrid = view === "grid" && !pathname.endsWith("/inbox/suggest");
+  const clampedMdDefault = clampLeftWidth(DEFAULT_MD_WIDTH);
+  const clampedLgDefault = clampLeftWidth(DEFAULT_LG_WIDTH);
 
-  const leftPanelWidthProp =
-    customLeftWidth !== null
-      ? { base: "full", md: `${customLeftWidth}px` }
-      : { base: "full", md: "sm", lg: "md" };
+  const leftPanelWidthProp = isStacked
+    ? "full"
+    : customLeftWidth !== null
+      ? { base: "full", md: `${activeLeftWidth}px` }
+      : { base: "full", md: `${clampedMdDefault}px`, lg: `${clampedLgDefault}px` };
+
+  const maxLeftAriaValue =
+    containerWidth && containerWidth >= MIN_LEFT_WIDTH + MIN_RIGHT_WIDTH
+      ? Math.round(containerWidth - MIN_RIGHT_WIDTH)
+      : undefined;
 
   return (
     <Flex
@@ -241,68 +290,76 @@ function TestCasePageInbox() {
           <SheetView projectMap={projectMap} environmentMap={environmentMap} filters={filters} />
         </Box>
       ) : (
-        <Flex ref={splitContainerRef} flex="1" minH={0} direction={{ base: "column", md: "row" }}>
+        <Flex
+          ref={splitContainerRef}
+          flex="1"
+          minH={0}
+          direction={isStacked ? "column" : { base: "column", md: "row" }}
+        >
           <Box
             data-inbox-left-panel=""
             w={leftPanelWidthProp}
-            minW={{ md: `${MIN_LEFT_WIDTH}px` }}
+            minW={isStacked ? 0 : { md: `${MIN_LEFT_WIDTH}px` }}
             flexShrink={0}
-            borderBottom={{ base: "sm", md: "none" }}
+            borderBottom={isStacked ? "sm" : { base: "sm", md: "none" }}
             borderColor="border.subtle"
             bg="bg.surface"
             overflowY="auto"
-            maxH={{ base: "50vh", md: "none" }}
+            maxH={isStacked ? "50vh" : { base: "50vh", md: "none" }}
           >
             <InboxList filters={filters} onClearFilters={clearFilters} />
           </Box>
 
-          <Box
-            display={{ base: "none", md: "flex" }}
-            alignItems="center"
-            justifyContent="center"
-            w="6px"
-            mx="-2.5px"
-            zIndex={2}
-            cursor="col-resize"
-            role="separator"
-            aria-orientation="vertical"
-            aria-label="Resize inbox panels"
-            aria-valuenow={Math.round(activeLeftWidth)}
-            aria-valuemin={MIN_LEFT_WIDTH}
-            tabIndex={0}
-            onPointerDown={handleDividerPointerDown}
-            onDoubleClick={() => {
-              setCustomLeftWidth(null);
-              persistLeftWidth(null);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
-                e.preventDefault();
-                const step = e.key === "ArrowLeft" ? -16 : 16;
-                const next = clampLeftWidth(activeLeftWidth + step);
-                setCustomLeftWidth(next);
-                persistLeftWidth(next);
-              }
-            }}
-            _hover={{ "& > div": { bg: "brand.solid", w: "2px" } }}
-            _focusVisible={{
-              outline: "2px solid",
-              outlineColor: "brand.focusRing",
-              "& > div": { bg: "brand.solid" },
-            }}
-          >
+          {!isStacked && (
             <Box
-              h="full"
-              w={isDragging ? "2px" : "1px"}
-              bg={isDragging ? "brand.solid" : "border.subtle"}
-              transition="background-color 0.15s, width 0.15s"
-            />
-          </Box>
+              display={{ base: "none", md: "flex" }}
+              alignItems="center"
+              justifyContent="center"
+              w="6px"
+              mx="-2.5px"
+              zIndex={2}
+              cursor="col-resize"
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Resize inbox panels"
+              aria-valuenow={Math.round(activeLeftWidth)}
+              aria-valuemin={MIN_LEFT_WIDTH}
+              aria-valuemax={maxLeftAriaValue}
+              tabIndex={0}
+              onPointerDown={handleDividerPointerDown}
+              onDoubleClick={() => {
+                setCustomLeftWidth(null);
+                persistLeftWidth(null);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+                  e.preventDefault();
+                  const step = e.key === "ArrowLeft" ? -16 : 16;
+                  const next = clampLeftWidth(activeLeftWidth + step);
+                  setCustomLeftWidth(next);
+                  persistLeftWidth(next);
+                }
+              }}
+              _hover={{ "& > div": { bg: "brand.solid", w: "2px" } }}
+              _focusVisible={{
+                outline: "2px solid",
+                outlineColor: "brand.focusRing",
+                "& > div": { bg: "brand.solid" },
+              }}
+            >
+              <Box
+                h="full"
+                w={isDragging ? "2px" : "1px"}
+                bg={isDragging ? "brand.solid" : "border.subtle"}
+                transition="background-color 0.15s, width 0.15s"
+              />
+            </Box>
+          )}
 
           <Box
             ref={contentPaneRef}
             flex="1"
-            minW={{ md: `${MIN_RIGHT_WIDTH}px` }}
+            minW={isStacked ? 0 : { md: `${MIN_RIGHT_WIDTH}px` }}
             p={{ base: 4, md: 6 }}
             bg="bg.canvas"
             overflowY="auto"
