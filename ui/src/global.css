@@ -53,6 +53,14 @@ body {
   animation: spotlight-orbit 2.4s linear infinite;
 }
 
+.onboarding-tab-glow {
+  border-radius: 6px;
+  box-shadow:
+    0 0 0 1.5px color-mix(in srgb, var(--chakra-colors-brand-solid, #3182ce) 75%, transparent),
+    0 0 12px color-mix(in srgb, var(--chakra-colors-brand-solid, #3182ce) 45%, transparent);
+  transition: box-shadow 0.2s ease;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .onboarding-spotlight-ring::before {
     background: var(--chakra-colors-brand-solid, #3182ce);

@@ -17,8 +17,8 @@ import {
 import { apiErrorMessage, usePermissionsQuery, type Permission, type PermissionInfo } from "@/services/ProjectAccessService";
 
 /**
- * The organization's roles. Each is a set of permissions; the predefined ones
- * can be customized (except the owner's) and new ones added.
+- The organization's roles. Each is a set of permissions; the predefined ones
+- can be customized (except the owner's) and new ones added.
  */
 export function OrgRoles({ orgId }: { orgId: string }) {
   const { t } = useTranslation();
@@ -34,7 +34,7 @@ export function OrgRoles({ orgId }: { orgId: string }) {
     <Box mt={4}>
       <Flex justify="end" mb={3}>
         {canManage && (
-          <Button size="sm" colorPalette="brand" onClick={() => setEditing("new")}>
+          <Button size="sm" colorPalette="brand" data-onboarding="org-create-role-btn" onClick={() => setEditing("new")}>
             {t("organizations.roles.create")}
           </Button>
         )}
