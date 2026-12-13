@@ -1003,6 +1003,7 @@
   "access.audit.role_created": "Created role {{to}}",
   "access.audit.role_updated": "Changed role {{to}}",
   "access.audit.role_deleted": "Deleted role {{from}}",
+  "organizations.member": "Member",
   "organizations.column.your_role": "Your role",
   "organizations.column.members": "Members",
   "organizations.column.projects": "Projects",
