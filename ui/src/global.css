@@ -10,3 +10,52 @@ body {
   text-rendering: optimizeLegibility;
   font-synthesis-weight: none;
 }
+
+@property --spotlight-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+
+@keyframes spotlight-orbit {
+  to {
+    --spotlight-angle: 360deg;
+  }
+}
+
+.onboarding-spotlight-ring {
+  position: fixed;
+  pointer-events: none;
+  border-radius: 10px;
+  z-index: 1400;
+  box-shadow: 0 0 18px color-mix(in srgb, var(--chakra-colors-brand-solid, #3182ce) 30%, transparent);
+}
+
+.onboarding-spotlight-ring::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  padding: 2px;
+  border-radius: inherit;
+  background: conic-gradient(
+    from var(--spotlight-angle),
+    transparent 0deg,
+    transparent 240deg,
+    var(--chakra-colors-brand-solid, #3182ce) 310deg,
+    color-mix(in srgb, var(--chakra-colors-brand-solid, #3182ce) 45%, white) 345deg,
+    transparent 360deg
+  );
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: spotlight-orbit 2.4s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .onboarding-spotlight-ring::before {
+    background: var(--chakra-colors-brand-solid, #3182ce);
+    animation: none;
+  }
+}
