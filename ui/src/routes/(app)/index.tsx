@@ -1,6 +1,7 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { findTestCaseInboxQueryOptions } from "@/data/queries/test-cases";
-import { getLastProjectPath } from "@/lib/last-project";
+import { findProjectByIdQueryOptions } from "@/data/queries/projects";
+import { getLastProjectId, getLastProjectPath, setLastProjectId } from "@/lib/last-project";
 
 // Landing page after login. Send people where their work is:
 //   1. Inbox, when test cases are assigned to them and still open
@@ -24,9 +25,17 @@ export const Route = createFileRoute("/(app)/")({
       throw redirect({ to: "/workspace/test-cases/inbox" });
     }
 
-    const lastProjectPath = getLastProjectPath();
-    if (lastProjectPath) {
-      throw redirect({ to: lastProjectPath });
+    const lastProjectId = getLastProjectId();
+    if (lastProjectId) {
+      try {
+        await queryClient.fetchQuery(
+          findProjectByIdQueryOptions(lastProjectId),
+        );
+      } catch {
+        setLastProjectId(null);
+        throw redirect({ to: "/workspace/dashboard" });
+      }
+      throw redirect({ to: getLastProjectPath()! });
     }
 
     throw redirect({ to: "/workspace/dashboard" });
