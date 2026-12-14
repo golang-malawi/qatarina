@@ -1,5 +1,11 @@
 import { Breadcrumb as ChakraBreadcrumb } from "@chakra-ui/react";
 import { Link, useLocation, useRouter } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
+import {
+  findTestCaseByIdQueryOptions,
+  findTestCaseInboxByIdQueryOptions,
+} from "@/data/queries/test-cases";
+import { useAuth } from "@/hooks/isLoggedIn";
 
 interface BreadcrumbItem {
   label: string;
@@ -10,13 +16,85 @@ interface BreadcrumbProps {
   items?: BreadcrumbItem[];
 }
 
+function formatTestCaseBreadcrumbLabel(
+  code?: string,
+  title?: string,
+): string {
+  const trimmedCode = code?.trim();
+  const trimmedTitle = title?.trim();
+  const truncatedTitle = truncateBreadcrumbTitle(trimmedTitle);
+
+  if (trimmedCode && truncatedTitle) {
+    return `${trimmedCode} - ${truncatedTitle}`;
+  }
+  return truncatedTitle || trimmedCode || "";
+}
+
+function truncateBreadcrumbTitle(
+  title?: string,
+  maxLength = 40,
+): string {
+  if (!title) return "";
+
+  const trimmedTitle = title.trim();
+  if (trimmedTitle.length <= maxLength) return trimmedTitle;
+
+  const shortened = trimmedTitle.slice(0, maxLength).trimEnd();
+  const lastSpace = shortened.lastIndexOf(" ");
+  const wordSafeTitle =
+    lastSpace >= maxLength / 2 ? shortened.slice(0, lastSpace) : shortened;
+
+  return `${wordSafeTitle}...`;
+}
+
 export function Breadcrumb({ items }: BreadcrumbProps) {
   const location = useLocation();
   const router = useRouter();
-  
+  const { user } = useAuth();
+
+  const pathname = location.pathname;
+  const inboxMatch = pathname.match(
+    /^\/workspace\/test-cases\/inbox\/([^/]+)(?:\/|$)/,
+  );
+  const projectMatch = pathname.match(
+    /^\/projects\/[^/]+\/test-cases\/([^/]+)(?:\/|$)/,
+  );
+  const testCaseId = inboxMatch?.[1] || projectMatch?.[1];
+  const isInboxTestCase = Boolean(inboxMatch);
+  const currentUserId = user?.user_id;
+  const accountCacheKey = currentUserId?.toString() ?? "anonymous";
+
+  const inboxTestCaseQuery = findTestCaseInboxByIdQueryOptions(
+    testCaseId ?? "",
+    undefined,
+  );
+  const { data: inboxTestCase } = useQuery({
+    ...inboxTestCaseQuery,
+    queryKey: [
+      ...inboxTestCaseQuery.queryKey,
+      "account",
+      accountCacheKey,
+    ],
+    enabled: Boolean(testCaseId && isInboxTestCase && currentUserId),
+  });
+  const projectTestCaseQuery = findTestCaseByIdQueryOptions(testCaseId ?? "");
+  const { data: projectTestCase } = useQuery({
+    ...projectTestCaseQuery,
+    queryKey: [
+      ...projectTestCaseQuery.queryKey,
+      "account",
+      accountCacheKey,
+    ],
+    enabled: Boolean(testCaseId && !isInboxTestCase && currentUserId),
+  });
+  const testCase = isInboxTestCase ? inboxTestCase : projectTestCase;
+  const testCaseLabel = testCase
+    ? formatTestCaseBreadcrumbLabel(testCase.code, testCase.title)
+    : undefined;
+
   // If items not provided, generate from pathname
   const breadcrumbItems = items || (() => {
-    const pathSegments = location.pathname.split("/").filter(Boolean);
+    const pathSegments = pathname.split("/").filter(Boolean);
     const result: BreadcrumbItem[] = [];
     let currentPath = "";
 
@@ -28,10 +106,13 @@ export function Breadcrumb({ items }: BreadcrumbProps) {
 
     pathSegments.forEach((segment, index) => {
       currentPath += `/${segment}`;
-      const label = segment
-        .split("-")
-        .map(word => word.charAt(0).toUpperCase() + word.slice(1))
-        .join(" ");
+      const label =
+        testCaseId && segment === testCaseId && testCaseLabel
+          ? testCaseLabel
+          : segment
+              .split("-")
+              .map(word => word.charAt(0).toUpperCase() + word.slice(1))
+              .join(" ");
 
       const href =
         currentPath === "/workspace"
