@@ -23,7 +23,7 @@ export function AppBar({ showBreadcrumbs = true }: AppBarProps) {
   const navigate = useNavigate();
   const location = useLocation();
   const isInbox = location.pathname.startsWith("/workspace/test-cases/inbox");
-  const { data: unseenCount = 0 } = useQuery(findInboxUnseenCountQueryOptions);
+  const { data: unseenCount = 0 } = useQuery(findInboxUnseenCountQueryOptions());
   const inboxLabel =
     unseenCount > 0 ? `Inbox (${unseenCount} unseen)` : "Inbox";
 

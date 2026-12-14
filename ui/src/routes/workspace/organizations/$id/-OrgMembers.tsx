@@ -36,8 +36,8 @@ function useInvalidateOrg() {
 }
 
 /**
- * The organization's members and their roles. A member's role applies to every
- * project of the organization. Personal organizations work the same way.
+- The organization's members and their roles. A member's role applies to every
+- project of the organization. Personal organizations work the same way.
  */
 export function OrgMembers({ orgId }: { orgId: string }) {
   const { t } = useTranslation();
@@ -87,7 +87,15 @@ function AddMember({ orgId, roles, members }: { orgId: string; roles: OrgRole[];
   };
 
   return (
-    <Box border="sm" borderColor="border.subtle" borderRadius="lg" p={4} bg="bg.surface" mb={4}>
+    <Box
+      border="sm"
+      borderColor="border.subtle"
+      borderRadius="lg"
+      p={4}
+      bg="bg.surface"
+      mb={4}
+      data-onboarding="org-add-member-box"
+    >
       <Text fontWeight="semibold" mb={3}>
         {t("organizations.members.add_title")}
       </Text>

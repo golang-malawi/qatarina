@@ -19,7 +19,7 @@ export const Route = createFileRoute("/workspace/test-cases/inbox")({
   loader: ({ context: { queryClient } }) => {
     queryClient.prefetchInfiniteQuery(inboxListInfiniteQueryOptions(emptyInboxFilters));
     queryClient.prefetchQuery(findInboxFilterOptionsQueryOptions(false));
-    queryClient.prefetchQuery(findTestCaseSummaryQueryOptions);
+    queryClient.prefetchQuery(findTestCaseSummaryQueryOptions());
   },
   component: TestCasePageInbox,
 });
@@ -200,7 +200,8 @@ function TestCasePageInbox() {
     return () => window.removeEventListener("resize", onResize);
   }, [customLeftWidth, clampLeftWidth]);
 
-  const { data: unseenCount = 0 } = useQuery(findInboxUnseenCountQueryOptions);
+  // Verify whether `findInboxUnseenCountQueryOptions` is a function or an object in `@/data/queries/test-cases`
+  const { data: unseenCount = 0 } = useQuery(findInboxUnseenCountQueryOptions());
   const { data: filterOptions, isPlaceholderData: isStaleFilterOptions } = useQuery({
     ...findInboxFilterOptionsQueryOptions(filters.includeClosed, filters.projectId),
     // Keep the previous options showing while another project's options load

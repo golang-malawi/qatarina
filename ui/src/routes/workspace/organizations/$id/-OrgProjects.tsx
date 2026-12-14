@@ -15,7 +15,7 @@ export function OrgProjects({ orgId, canCreate }: { orgId: string; canCreate: bo
       {canCreate && (
         <Flex justify="end" mb={3}>
           <Link to="/workspace/projects/new" search={{ orgId: Number(orgId) }}>
-            <Button size="sm" colorPalette="brand">
+            <Button size="sm" colorPalette="brand" data-onboarding="org-create-project-btn">
               {t("organizations.projects.create")}
             </Button>
           </Link>

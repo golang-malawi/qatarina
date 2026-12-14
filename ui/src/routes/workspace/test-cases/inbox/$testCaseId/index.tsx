@@ -289,7 +289,7 @@ function InboxTestCaseView() {
       // Refreshes the inbox list (whatever filters are applied), this item, the counts
       // and the filter options
       queryClient.invalidateQueries({ queryKey: ["testCases", "inbox"] });
-      queryClient.invalidateQueries(findTestCaseSummaryQueryOptions);
+      queryClient.invalidateQueries(findTestCaseSummaryQueryOptions());
       if (tc.test_plan_id) {
         invalidateTestPlanProgress(queryClient, tc.test_plan_id);
       }

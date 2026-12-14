@@ -3,7 +3,7 @@ import createClient from "openapi-react-query";
 import type { paths } from "./v1";
 import { getApiEndpoint } from "@/common/request";
 import createAuthHeaders from "@/hooks/useAuthHeaders";
-import { setStoredUser } from "@/context/UserStorage";
+import { getStoredUser, setStoredUser } from "@/context/UserStorage";
 
 const middleware: Middleware = {
   async onRequest({ request }) {
@@ -13,8 +13,17 @@ const middleware: Middleware = {
     });
     return request;
   },
-  async onResponse({ response }) {
-    if (response.status === 401) {
+  async onResponse({ request, response }) {
+    const requestAuthorization = request.headers.get("Authorization");
+    const currentToken = getStoredUser()?.token;
+    const currentAuthorization = currentToken
+      ? `Bearer ${currentToken}`
+      : undefined;
+    if (
+      response.status === 401 &&
+      requestAuthorization &&
+      requestAuthorization === currentAuthorization
+    ) {
       setStoredUser(null);
       window.location.href = "/login";
     }
