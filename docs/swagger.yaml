@@ -2651,6 +2651,11 @@ paths:
         name: includeClosed
         schema:
           type: boolean
+      - description: Only include test cases with no runs in their test plan
+        in: query
+        name: notRunOnly
+        schema:
+          type: boolean
       - description: Comma-separated project IDs to filter by
         in: query
         name: projects
@@ -2776,6 +2781,11 @@ paths:
       - description: Include closed test cases and test cases of closed test plans
         in: query
         name: includeClosed
+        schema:
+          type: boolean
+      - description: Only include test cases with no runs in their test plan
+        in: query
+        name: notRunOnly
         schema:
           type: boolean
       - description: Comma-separated project IDs to filter by

@@ -712,6 +712,7 @@ func (t *testCaseServiceImpl) FindAllAssignedToUser(ctx context.Context, params 
 		RowLimit:         int32(params.PageSize),
 		RowOffset:        int32(params.Page),
 		IncludeClosed:    params.IncludeClosed,
+		NotRunOnly:       params.NotRunOnly,
 		Projects:         params.Projects,
 		EnvironmentID:    params.EnvironmentID,
 		FilterTestPlanID: params.TestPlanID,
@@ -760,6 +761,7 @@ func (t *testCaseServiceImpl) FindAllAssignedToUser(ctx context.Context, params 
 	total, err := t.queries.TestCaseCountByAssignedUser(ctx, dbsqlc.TestCaseCountByAssignedUserParams{
 		UserID:           params.UserID,
 		IncludeClosed:    params.IncludeClosed,
+		NotRunOnly:       params.NotRunOnly,
 		Projects:         params.Projects,
 		EnvironmentID:    params.EnvironmentID,
 		FilterTestPlanID: params.TestPlanID,
@@ -816,6 +818,7 @@ func (t *testCaseServiceImpl) FindInboxNavigation(ctx context.Context, params *s
 		TestCaseID:       id,
 		TestPlanID:       testPlanID,
 		IncludeClosed:    params.IncludeClosed,
+		NotRunOnly:       params.NotRunOnly,
 		Projects:         params.Projects,
 		EnvironmentID:    params.EnvironmentID,
 		FilterTestPlanID: params.TestPlanID,

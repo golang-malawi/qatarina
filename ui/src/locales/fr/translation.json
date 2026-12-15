@@ -22,6 +22,7 @@
   "onboarding.next": "Suivant",
   "onboarding.openInbox": "Ouvrir la boîte de réception",
   "onboarding.openProjects": "Ouvrir les projets",
+  "inbox.filter.not_run_only": "Pas encore exécuté",
   "onboarding.progress": "Étape {{current}} sur {{total}}",
   "onboarding.closeButtonLabel": "Fermer la fenêtre de bienvenue",
   "login": "Connexion",

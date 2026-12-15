@@ -32,6 +32,7 @@ func parseInboxFilters(ctx *fiber.Ctx) *schema.InboxFilterParams {
 	return &schema.InboxFilterParams{
 		UserID:        authutil.GetAuthUserID(ctx),
 		IncludeClosed: ctx.QueryBool("includeClosed", false),
+		NotRunOnly:    ctx.QueryBool("notRunOnly", false),
 		Projects:      projects,
 		EnvironmentID: int32(ctx.QueryInt("environmentID", 0)),
 		TestPlanID:    int64(ctx.QueryInt("testPlanFilter", 0)),
@@ -77,6 +78,7 @@ func limitInboxToVisible(ctx *fiber.Ctx, accessService services.AccessService, p
 //	@Param          page        query       int     false   "Page number (1-based)"
 //	@Param          pageSize    query       int     false   "Page size"
 //	@Param          includeClosed   query   bool    false   "Include closed test cases and test cases of closed test plans"
+//	@Param          notRunOnly       query   bool    false   "Only include test cases with no runs in their test plan"
 //	@Param          projects        query   string  false   "Comma-separated project IDs to filter by"
 //	@Param          environmentID   query   int     false   "Environment ID to filter by"
 //	@Param          testPlanFilter  query   int     false   "Test Plan ID to filter by"
@@ -224,6 +226,7 @@ func GetAssignedTestCase(testCasesService services.TestCaseService, logger loggi
 //	@Param          testCaseID      path    string  true    "Test Case ID"
 //	@Param          testPlanID      query   int     true    "Test Plan ID"
 //	@Param          includeClosed   query   bool    false   "Include closed test cases and test cases of closed test plans"
+//	@Param          notRunOnly       query   bool    false   "Only include test cases with no runs in their test plan"
 //	@Param          projects        query   string  false   "Comma-separated project IDs to filter by"
 //	@Param          environmentID   query   int     false   "Environment ID to filter by"
 //	@Param          testPlanFilter  query   int     false   "Test Plan ID to filter by"

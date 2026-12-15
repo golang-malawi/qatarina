@@ -375,6 +375,10 @@ WHERE pc.assigned_to_id = sqlc.arg(user_id)
     )
     AND tp.is_complete IS NOT TRUE
   ))
+  AND (NOT sqlc.arg(not_run_only)::bool OR NOT EXISTS (
+    SELECT 1 FROM test_runs tr
+    WHERE tr.test_case_id = pc.test_case_id AND tr.test_plan_id = pc.test_plan_id
+  ))
   AND (sqlc.arg(projects)::int[] IS NULL OR tc.project_id = ANY(sqlc.arg(projects)::int[]))
   AND (sqlc.arg(environment_id)::int = 0 OR tp.environment_id = sqlc.arg(environment_id)::int)
   AND (sqlc.arg(filter_test_plan_id)::bigint = 0 OR pc.test_plan_id = sqlc.arg(filter_test_plan_id)::bigint)
@@ -494,6 +498,10 @@ WITH inbox AS (
           )
           AND tp.is_complete IS NOT TRUE
         ))
+        AND (NOT sqlc.arg(not_run_only)::bool OR NOT EXISTS (
+          SELECT 1 FROM test_runs tr
+          WHERE tr.test_case_id = pc.test_case_id AND tr.test_plan_id = pc.test_plan_id
+        ))
         AND (sqlc.arg(projects)::int[] IS NULL OR tc.project_id = ANY(sqlc.arg(projects)::int[]))
         AND (sqlc.arg(environment_id)::int = 0 OR tp.environment_id = sqlc.arg(environment_id)::int)
         AND (sqlc.arg(filter_test_plan_id)::bigint = 0 OR pc.test_plan_id = sqlc.arg(filter_test_plan_id)::bigint)
@@ -544,6 +552,10 @@ WHERE pc.assigned_to_id = sqlc.arg(user_id)
       WHERE tr.test_case_id = pc.test_case_id AND tr.test_plan_id = pc.test_plan_id AND tr.is_closed
     )
     AND tp.is_complete IS NOT TRUE
+  ))
+  AND (NOT sqlc.arg(not_run_only)::bool OR NOT EXISTS (
+    SELECT 1 FROM test_runs tr
+    WHERE tr.test_case_id = pc.test_case_id AND tr.test_plan_id = pc.test_plan_id
   ))
   AND (sqlc.arg(projects)::int[] IS NULL OR tc.project_id = ANY(sqlc.arg(projects)::int[]))
   AND (sqlc.arg(environment_id)::int = 0 OR tp.environment_id = sqlc.arg(environment_id)::int)

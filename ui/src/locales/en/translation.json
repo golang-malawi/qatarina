@@ -947,6 +947,7 @@
   "inbox.filter.all_test_plans": "All test plans",
   "inbox.filter.open_only": "Open only",
   "inbox.filter.open_and_closed": "Open and closed",
+  "inbox.filter.not_run_only": "Not run yet",
   "inbox.filter.clear": "Clear filters",
   "inbox.showing": "Showing {{shown}} of {{total}}",
   "inbox.group_by_module": "Group by module",
