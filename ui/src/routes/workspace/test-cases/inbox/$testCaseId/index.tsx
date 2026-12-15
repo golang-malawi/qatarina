@@ -9,6 +9,7 @@ import {
   Link as ChakraLink,
   Menu,
   Flex,
+  Portal,
   Text,
   Textarea,
 } from "@chakra-ui/react";
@@ -95,6 +96,49 @@ const QUICK_RESPONSES = [
   { label: "Works partially", autoSubmit: false },
   { label: "Unable to test", autoSubmit: false },
 ] as const;
+
+type ActionItem = {
+  value: string;
+  label: string;
+  onSelect: () => void;
+  disabled?: boolean;
+};
+
+// Chakra v3 menus need the Portal + Positioner wrapper, otherwise the popup isn't
+// positioned against the trigger and can be clipped or hidden behind other content.
+function ActionsMenu({ items }: { items: ActionItem[] }) {
+  return (
+    <Menu.Root positioning={{ placement: "bottom-end" }}>
+      <Menu.Trigger asChild>
+        <Button size="sm" variant="outline" colorPalette="brand">
+          <IconChevronDown />
+          Actions
+        </Button>
+      </Menu.Trigger>
+      <Portal>
+        <Menu.Positioner>
+          <Menu.Content
+            bg="bg.surface"
+            border="sm"
+            borderColor="border.subtle"
+            zIndex="dropdown"
+          >
+            {items.map((item) => (
+              <Menu.Item
+                key={item.value}
+                value={item.value}
+                disabled={item.disabled}
+                onClick={item.onSelect}
+              >
+                {item.label}
+              </Menu.Item>
+            ))}
+          </Menu.Content>
+        </Menu.Positioner>
+      </Portal>
+    </Menu.Root>
+  );
+}
 
 // Steps through the inbox in list order (newest first), one test case at a time
 function InboxNavigation({
@@ -389,6 +433,9 @@ function InboxTestCaseView() {
     });
   };
 
+  const goToTestPlan = () =>
+    navigate({ to: `/projects/${tc.project_id}/test-plans/${tc.test_plan_id}/` });
+
   // A closed test plan is locked, so its test cases open read only
   if (tc.is_test_plan_closed || tc.is_closed) {
     return (
@@ -398,22 +445,11 @@ function InboxTestCaseView() {
           <Heading size="lg" color="fg.heading">
             {tc.title}
           </Heading>
-          <Menu.Root>
-            <Menu.Trigger asChild>
-              <Button size="sm" variant="outline" colorPalette="brand">
-                <IconChevronDown />
-                Actions
-              </Button>
-            </Menu.Trigger>
-            <Menu.Content bg="bg.surface" border="sm" borderColor="border.subtle">
-              <Menu.Item
-                value="test-plan"
-                onClick={() => navigate({ to: `/projects/${tc.project_id}/test-plans/${tc.test_plan_id}/` })}
-              >
-                Go to Test Plan
-              </Menu.Item>
-            </Menu.Content>
-          </Menu.Root>
+          <ActionsMenu
+            items={[
+              { value: "test-plan", label: "Go to Test Plan", onSelect: goToTestPlan },
+            ]}
+          />
         </Flex>
         <Badge colorScheme="gray" ml={2}>
           {tc.is_test_plan_closed ? "Test plan closed" : "Closed"}
@@ -470,32 +506,23 @@ function InboxTestCaseView() {
         <Heading size="lg" color="fg.heading">
           {tc.title}
         </Heading>
-        <Menu.Root>
-          <Menu.Trigger asChild>
-            <Button size="sm" variant="outline" colorPalette="brand">
-              <IconChevronDown />
-              Actions
-            </Button>
-          </Menu.Trigger>
-          <Menu.Content bg="bg.surface" border="sm" borderColor="border.subtle">
-            <Menu.Item
-              value="test-plan"
-              onClick={() => navigate({ to: `/projects/${tc.project_id}/test-plans/${tc.test_plan_id}/` })}
-            >
-              Go to Test Plan
-            </Menu.Item>
-            <Menu.Item value="" onClick={() => navigate({ to: `/projects/${tc.project_id}/test-cases/${testCaseId}/` })}>
-              View
-            </Menu.Item>
-            <Menu.Item
-              value="toggle-draft"
-              disabled={toggleDraftMutation.isPending}
-              onClick={() => toggleDraftMutation.mutate()}
-            >
-              {isDraft ? "Unmark as Draft" : "Mark as Draft"}
-            </Menu.Item>
-          </Menu.Content>
-        </Menu.Root>
+        <ActionsMenu
+          items={[
+            { value: "test-plan", label: "Go to Test Plan", onSelect: goToTestPlan },
+            {
+              value: "view",
+              label: "View",
+              onSelect: () =>
+                navigate({ to: `/projects/${tc.project_id}/test-cases/${testCaseId}/` }),
+            },
+            {
+              value: "toggle-draft",
+              label: isDraft ? "Unmark as Draft" : "Mark as Draft",
+              disabled: toggleDraftMutation.isPending,
+              onSelect: () => toggleDraftMutation.mutate(),
+            },
+          ]}
+        />
       </Flex>
 
       <Container my="4">
