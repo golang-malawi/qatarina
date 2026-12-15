@@ -201,6 +201,9 @@ export function CommandPalette({
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 onKeyDown={(event) => {
+
+                  if (event.nativeEvent && event.nativeEvent.isComposing) return;
+
                   if (event.key === "ArrowDown") {
                     event.preventDefault();
                     setActiveIndex((index) =>
