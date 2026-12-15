@@ -428,7 +428,7 @@ function InboxTestCaseView() {
               _hover={{ color: "brand.fg", textDecoration: "underline" }}
             >
               <Link
-                to="/projects/$projectId/"
+                to="/projects/$projectId"
                 params={{ projectId: String(tc.project_id) }}
               >
                 {projectTitle}
@@ -512,7 +512,7 @@ function InboxTestCaseView() {
               _hover={{ color: "brand.fg", textDecoration: "underline" }}
             >
               <Link
-                to="/projects/$projectId/"
+                to="/projects/$projectId"
                 params={{ projectId: String(tc.project_id) }}
               >
                 {projectTitle}
