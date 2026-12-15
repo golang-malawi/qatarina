@@ -179,17 +179,6 @@ export async function importTestCasesFromFile(
   return res.data as { message: string };
 }
 
-export async function markTestCaseAsDraft(testCaseID: string) {
-  return apiClient.request("post", "/v1/test-cases/{testCaseID}/mark-draft", {
-    params: { path: { testCaseID } },
-  });
-}
-export async function unMarkTestCaseAsDraft(testCaseID: string) {
-  return apiClient.request("post", "/v1/test-cases/{testCaseID}/unmark-draft", {
-    params: { path: { testCaseID } },
-  });
-}
-
 export function useClosedTestCasesQuery(projectID: string) {
   return $api.useQuery("get", "/v1/projects/{projectID}/test-cases/closed", {
     params: { path: { projectID } },

@@ -32,8 +32,6 @@ import {
 } from "@tanstack/react-query";
 import {
   markInboxTestCaseViewed,
-  markTestCaseAsDraft,
-  unMarkTestCaseAsDraft,
 } from "@/services/TestCaseService";
 import {
   createTestRun,
@@ -307,35 +305,6 @@ function InboxTestCaseView() {
     },
   });
 
-  const toggleDraftMutation = useMutation({
-    mutationFn: async () => {
-      if (isDraft) {
-        return unMarkTestCaseAsDraft(testCaseId);
-      }
-      return markTestCaseAsDraft(testCaseId);
-    },
-    onSuccess: () => {
-      toaster.create({
-        title: "Success",
-        description: isDraft
-          ? "Test case unmarked as draft"
-          : "Test case marked as draft",
-        type: "success",
-      });
-
-      queryClient.invalidateQueries({
-        queryKey: findTestCaseInboxByIdQueryOptions(testCaseId).queryKey,
-      });
-    },
-    onError: () => {
-      toaster.create({
-        title: "Error",
-        description: "Failed to update draft status",
-        type: "error",
-      });
-    },
-  });
-
   // Quick response pills: "Works as expected" records a pass right away, the others
   // prefill the result box and focus it so the tester can add details.
   const handleQuickResponse = (
@@ -444,13 +413,6 @@ function InboxTestCaseView() {
             </Menu.Item>
             <Menu.Item value="" onClick={() => navigate({ to: `/projects/${tc.project_id}/test-cases/${testCaseId}/` })}>
               View
-            </Menu.Item>
-            <Menu.Item
-              value="toggle-draft"
-              disabled={toggleDraftMutation.isPending}
-              onClick={() => toggleDraftMutation.mutate()}
-            >
-              {isDraft ? "Unmark as Draft" : "Mark as Draft"}
             </Menu.Item>
           </Menu.Content>
         </Menu.Root>
