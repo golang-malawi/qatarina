@@ -1,6 +1,7 @@
 import {
   Badge,
   Box,
+  Button,
   Flex,
   Float,
   HStack,
@@ -10,16 +11,20 @@ import {
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { Breadcrumb } from "@/components/ui/breadcrumb";
 import { Tooltip } from "@/components/ui/tooltip";
-import { FiInbox } from "react-icons/fi";
+import { FiInbox, FiSearch } from "react-icons/fi";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { findInboxUnseenCountQueryOptions } from "@/data/queries/test-cases";
 
 interface AppBarProps {
   showBreadcrumbs?: boolean;
+  onOpenCommandPalette: () => void;
 }
 
-export function AppBar({ showBreadcrumbs = true }: AppBarProps) {
+export function AppBar({
+  showBreadcrumbs = true,
+  onOpenCommandPalette,
+}: AppBarProps) {
   const navigate = useNavigate();
   const location = useLocation();
   const isInbox = location.pathname.startsWith("/workspace/test-cases/inbox");
@@ -54,6 +59,17 @@ export function AppBar({ showBreadcrumbs = true }: AppBarProps) {
         )}
       </Flex>
       <HStack gap="2">
+        <Button
+          aria-label="Open command palette"
+          variant="outline"
+          size="sm"
+          onClick={onOpenCommandPalette}
+        >
+          <FiSearch />
+          <Box as="span" display={{ base: "none", sm: "inline" }}>
+            Commands
+          </Box>
+        </Button>
         <Tooltip content={inboxLabel} positioning={{ placement: "bottom" }}>
           <IconButton
             aria-label={`Open ${inboxLabel.toLowerCase()}`}

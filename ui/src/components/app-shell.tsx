@@ -1,8 +1,10 @@
 import { Box } from "@chakra-ui/react";
+import { useState } from "react";
 import { Outlet } from "@tanstack/react-router";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import AppSidebar from "@/components/app-sidebar";
 import { AppBar } from "@/components/app-bar";
+import { CommandPalette } from "@/components/command-palette";
 import type { NavItem } from "@/lib/navigation";
 import type { ReactNode } from "react";
 
@@ -19,6 +21,8 @@ export function AppShell({
   sidebarVariant = "inset",
   showBreadcrumbs = true,
 }: AppShellProps) {
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+
   return (
     <SidebarProvider>
       <AppSidebar
@@ -39,7 +43,10 @@ export function AppShell({
           shadow="sm"
           overflow="hidden"
         >
-          <AppBar showBreadcrumbs={showBreadcrumbs} />
+          <AppBar
+            showBreadcrumbs={showBreadcrumbs}
+            onOpenCommandPalette={() => setCommandPaletteOpen(true)}
+          />
           <Box
             flex="1"
             display="flex"
@@ -53,6 +60,11 @@ export function AppShell({
           </Box>
         </Box>
       </SidebarInset>
+      <CommandPalette
+        items={sidebarItems}
+        open={commandPaletteOpen}
+        onOpenChange={setCommandPaletteOpen}
+      />
     </SidebarProvider>
   );
 }
