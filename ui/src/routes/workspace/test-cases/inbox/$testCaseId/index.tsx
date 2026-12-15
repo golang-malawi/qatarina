@@ -6,6 +6,7 @@ import {
   Container,
   Heading,
   Input,
+  Link as ChakraLink,
   Menu,
   Flex,
   Text,
@@ -16,8 +17,9 @@ import {
   IconChevronLeft,
   IconChevronRight,
 } from "@tabler/icons-react";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import {
+  findInboxFilterOptionsQueryOptions,
   findInboxNavigationQueryOptions,
   findTestCaseInboxByIdQueryOptions,
   findTestCaseSummaryQueryOptions,
@@ -188,10 +190,32 @@ function InboxTestCaseView() {
     tc.preconditions ?? "",
   );
 
+  // Reuse already-cached inbox filter options (which include project labels) before fetching
+  const { data: filterOptions } = useQuery(
+    findInboxFilterOptionsQueryOptions(inboxFilters.includeClosed, inboxFilters.projectId),
+  );
+  const cachedProjectTitle =
+    (tc as { project_title?: string }).project_title ??
+    filterOptions?.projects?.find((p) => Number(p.value) === tc.project_id)?.label;
+
+  const { data: project } = $api.useQuery(
+    "get",
+    "/v1/projects/{projectID}",
+    { params: { path: { projectID: tc.project_id!.toString() } } },
+    { enabled: Boolean(tc.project_id) && !cachedProjectTitle },
+  );
+
+  const projectTitle =
+    cachedProjectTitle ??
+    (project as { title?: string; name?: string } | undefined)?.title ??
+    (project as { title?: string; name?: string } | undefined)?.name ??
+    (tc.project_id ? `Project #${tc.project_id}` : undefined);
+
   const { data: { environments = [] } = {} } = $api.useQuery(
     "get",
     "/v1/projects/{projectID}/environments",
     { params: { path: { projectID: tc.project_id!.toString() } } },
+    { enabled: Boolean(tc.project_id) },
   );
 
   const env = environments.find((e: any) => e.id === tc.environment_id);
@@ -394,6 +418,24 @@ function InboxTestCaseView() {
         <Badge colorScheme="gray" ml={2}>
           {tc.is_test_plan_closed ? "Test plan closed" : "Closed"}
         </Badge>
+        {tc.project_id && projectTitle && (
+          <Text mt={2} color="fg.muted">
+            <strong>Project:</strong>{" "}
+            <ChakraLink
+              asChild
+              color="inherit"
+              textDecoration="none"
+              _hover={{ color: "brand.fg", textDecoration: "underline" }}
+            >
+              <Link
+                to="/projects/$projectId/"
+                params={{ projectId: String(tc.project_id) }}
+              >
+                {projectTitle}
+              </Link>
+            </ChakraLink>
+          </Text>
+        )}
         {tc.test_plan_name && (
           <Text mt={2} color="fg.muted">
             <strong>Test plan:</strong> {tc.test_plan_name}
@@ -460,6 +502,24 @@ function InboxTestCaseView() {
         <Text color="fg.muted">
           <strong>Code:</strong> {tc.code}
         </Text>
+        {tc.project_id && projectTitle && (
+          <Text color="fg.muted">
+            <strong>Project:</strong>{" "}
+            <ChakraLink
+              asChild
+              color="inherit"
+              textDecoration="none"
+              _hover={{ color: "brand.fg", textDecoration: "underline" }}
+            >
+              <Link
+                to="/projects/$projectId/"
+                params={{ projectId: String(tc.project_id) }}
+              >
+                {projectTitle}
+              </Link>
+            </ChakraLink>
+          </Text>
+        )}
         {tc.test_plan_name && (
           <Text color="fg.muted">
             <strong>Test plan:</strong> {tc.test_plan_name}
