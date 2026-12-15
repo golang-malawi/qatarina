@@ -32,6 +32,7 @@ import {
 } from "@tanstack/react-query";
 import {
   markInboxTestCaseViewed,
+  markInboxTestCaseUnread,
 } from "@/services/TestCaseService";
 import {
   createTestRun,
@@ -199,6 +200,21 @@ function InboxTestCaseView() {
     onSuccess: () => {
       // Refreshes the inbox list, this item and the unseen count
       queryClient.invalidateQueries({ queryKey: ["testCases", "inbox"] });
+    },
+  });
+
+  const markUnreadMutation = useMutation({
+    mutationFn: () => markInboxTestCaseUnread(testCaseId, testPlanID),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["testCases", "inbox"] });
+      navigate({ to: "/workspace/test-cases/inbox" });
+    },
+    onError: () => {
+      toaster.create({
+        title: "Error",
+        description: "Failed to mark test case as unread",
+        type: "error",
+      });
     },
   });
 
@@ -414,6 +430,18 @@ function InboxTestCaseView() {
             <Menu.Item value="" onClick={() => navigate({ to: `/projects/${tc.project_id}/test-cases/${testCaseId}/` })}>
               View
             </Menu.Item>
+            {tc.is_viewed && (
+              <>
+                <Menu.Separator />
+                <Menu.Item
+                  value="mark-unread"
+                  disabled={markUnreadMutation.isPending}
+                  onClick={() => markUnreadMutation.mutate()}
+                >
+                  Mark as Unread
+                </Menu.Item>
+              </>
+            )}
           </Menu.Content>
         </Menu.Root>
       </Flex>

@@ -122,6 +122,12 @@ export async function markInboxTestCaseViewed(testCaseID: string, testPlanID: nu
   });
 }
 
+export async function markInboxTestCaseUnread(testCaseID: string, testPlanID: number) {
+  return apiClient.request("post", "/v1/me/test-cases/inbox/{testCaseID}/unread", {
+    params: { path: { testCaseID }, query: { testPlanID } },
+  });
+}
+
 export async function getTestCasesByTestPlanID(testPlanID: number) {
   return apiClient.request("get", "/v1/test-plans/{testPlanID}/test-cases", {
     params: { path: { testPlanID: testPlanID } },

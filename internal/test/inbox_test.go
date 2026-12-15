@@ -72,6 +72,14 @@ func TestInbox_OneRowPerTestPlanAndClosedPlansAreHistory(t *testing.T) {
 		t.Errorf("unseen after viewing one plan = %d, want 1", n)
 	}
 
+	// marking a viewed assignment unread restores it to the unseen count
+	if err := svc.MarkAssignedAsUnread(ctx, f.ownerID, testCase, older.ID); err != nil {
+		t.Fatalf("MarkAssignedAsUnread: %v", err)
+	}
+	if n := unseen(); n != 2 {
+		t.Errorf("unseen after marking older plan unread = %d, want 2", n)
+	}
+
 	if _, err := f.plans.CloseTestPlan(ctx, int32(older.ID), false); err != nil {
 		t.Fatalf("close plan: %v", err)
 	}
