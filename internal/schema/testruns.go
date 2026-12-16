@@ -36,8 +36,10 @@ type BulkCommitTestResults struct {
 }
 
 type CommitTestRunResult struct {
-	UserID         int64     `json:"-"`
-	TestRunID      string    `json:"test_run_id" validate:"required"`
+	UserID    int64  `json:"-"`
+	TestRunID string `json:"test_run_id" validate:"required"`
+	// SubmissionID identifies one execution so retries do not create duplicate history.
+	SubmissionID   string    `json:"submission_id,omitempty"`
 	Notes          string    `json:"notes,omitempty"`
 	IsClosed       bool      `json:"is_closed"`
 	TestedOn       time.Time `json:"tested_on" validate:"required"`
@@ -65,7 +67,6 @@ func ParseIssuesFromMarkdownList(userID int64, testDate time.Time, content strin
 
 	testRuns := make([]CommitTestRunResult, 0)
 	for _, entry := range items {
-		
 
 		entryNormalized := strings.Replace(entry, "-", "", 1)
 		entryNormalized = strings.Replace(entryNormalized, "*", "", 1)

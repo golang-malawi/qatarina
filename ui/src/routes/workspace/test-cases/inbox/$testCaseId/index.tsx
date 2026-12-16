@@ -82,7 +82,7 @@ export const Route = createFileRoute(
 function TestCaseInboxItem() {
   const { testCaseId } = Route.useParams();
   const { plan } = Route.useSearch();
-  // Keyed so typed results, notes and attachments don't carry over between inbox rows
+  // Keyed so typed results and attachments don't carry over between inbox rows
   return <InboxTestCaseView key={`${testCaseId}:${plan ?? ""}`} />;
 }
 
@@ -220,7 +220,6 @@ function InboxTestCaseView() {
   );
 
   const [resultText, setResultText] = useState("");
-  const [notesText, setNotesText] = useState("");
   const [attachmentFiles, setAttachmentFiles] = useState<File[]>([]);
   const attachmentInputRef = useRef<HTMLInputElement | null>(null);
   const resultInputRef = useRef<HTMLTextAreaElement | null>(null);
@@ -313,7 +312,6 @@ function InboxTestCaseView() {
         test_run_id: run.id,
         result_state: status,
         actual_result: actualResult,
-        notes: notesText,
         // snapshot of the description with the steps the tester ticked
         expected_result: tc.description
           ? applyChecklistState(tc.description, checklist.checked)
@@ -347,7 +345,6 @@ function InboxTestCaseView() {
         type: "success",
       });
       setResultText("");
-      setNotesText("");
       checklist.reset();
       setAttachmentFiles([]);
       if (attachmentInputRef.current) {
@@ -624,12 +621,6 @@ function InboxTestCaseView() {
           placeholder="Observed behaviour (result)"
           value={resultText}
           onChange={(e) => setResultText(e.target.value)}
-          mb="2"
-        />
-        <Textarea
-          placeholder="Notes about the testing process"
-          value={notesText}
-          onChange={(e) => setNotesText(e.target.value)}
           mb="4"
         />
         <Box mb="4">
