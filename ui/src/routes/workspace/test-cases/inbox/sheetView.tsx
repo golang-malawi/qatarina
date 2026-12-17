@@ -463,7 +463,7 @@ export function SheetView({
         setRowAttachments(rowKey(variables.tc), []);
       }
       queryClient.invalidateQueries({ queryKey: ["testCases", "inbox"] });
-      queryClient.invalidateQueries(findTestCaseSummaryQueryOptions);
+      queryClient.invalidateQueries(findTestCaseSummaryQueryOptions());
       if (checklistKey && checklistSource !== undefined && checklistState !== undefined) {
         resetChecklistStateIfUnchanged(
           checklistKey,
