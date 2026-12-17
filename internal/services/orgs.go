@@ -97,14 +97,17 @@ func (o *orgServiceImpl) ListForUser(ctx context.Context, userID int64) ([]schem
 		return nil, err
 	}
 	if isSuperAdmin {
-		rows, err := o.queries.ListAllOrgsWithCounts(ctx)
+		rows, err := o.queries.ListAllOrgsWithCounts(ctx, int32(userID))
 		if err != nil {
 			return nil, fmt.Errorf("failed to list orgs: %w", err)
 		}
 		out := make([]schema.Org, 0, len(rows))
 		for _, r := range rows {
-			out = append(out, orgResponse(r.ID, r.Name, r.Address, r.Country, r.GithubUrl, r.WebsiteUrl,
-				r.CreatedByID, r.CreatedAt, r.UpdatedAt, r.IsPersonal, r.MemberCount, r.ProjectCount))
+			org := orgResponse(r.ID, r.Name, r.Address, r.Country, r.GithubUrl, r.WebsiteUrl,
+				r.CreatedByID, r.CreatedAt, r.UpdatedAt, r.IsPersonal, r.MemberCount, r.ProjectCount)
+			org.RoleID = r.RoleID
+			org.RoleName = r.RoleName
+			out = append(out, org)
 		}
 		return out, nil
 	}

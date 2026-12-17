@@ -4165,10 +4165,13 @@ func (q *Queries) LinkCommentAttachments(ctx context.Context, arg LinkCommentAtt
 const listAllOrgsWithCounts = `-- name: ListAllOrgsWithCounts :many
 SELECT o.id, o.name, o.address, o.country, o.github_url, o.website_url, o.created_by_id,
        o.created_at, o.updated_at, o.is_personal,
+       COALESCE(r.id, 0)::int AS role_id, COALESCE(r.name, '')::text AS role_name,
        (SELECT COUNT(*) FROM org_members mm WHERE mm.org_id = o.id AND mm.removed_at IS NULL) AS member_count,
        (SELECT COUNT(*) FROM projects p WHERE p.org_id = o.id) AS project_count
 FROM orgs o
-ORDER BY o.is_personal, o.name
+LEFT JOIN org_members m ON m.org_id = o.id AND m.user_id = $1 AND m.removed_at IS NULL
+LEFT JOIN org_roles r ON r.id = m.role_id
+ORDER BY o.is_personal DESC, o.name
 `
 
 type ListAllOrgsWithCountsRow struct {
@@ -4182,12 +4185,14 @@ type ListAllOrgsWithCountsRow struct {
 	CreatedAt    time.Time
 	UpdatedAt    sql.NullTime
 	IsPersonal   bool
+	RoleID       int32
+	RoleName     string
 	MemberCount  int64
 	ProjectCount int64
 }
 
-func (q *Queries) ListAllOrgsWithCounts(ctx context.Context) ([]ListAllOrgsWithCountsRow, error) {
-	rows, err := q.db.QueryContext(ctx, listAllOrgsWithCounts)
+func (q *Queries) ListAllOrgsWithCounts(ctx context.Context, userID int32) ([]ListAllOrgsWithCountsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listAllOrgsWithCounts, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -4206,6 +4211,8 @@ func (q *Queries) ListAllOrgsWithCounts(ctx context.Context) ([]ListAllOrgsWithC
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.IsPersonal,
+			&i.RoleID,
+			&i.RoleName,
 			&i.MemberCount,
 			&i.ProjectCount,
 		); err != nil {
