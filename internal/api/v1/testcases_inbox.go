@@ -337,3 +337,34 @@ func MarkInboxTestCaseViewed(testCasesService services.TestCaseService, logger l
 		return ctx.SendStatus(fiber.StatusNoContent)
 	}
 }
+
+// MarkInboxTestCaseUnread godoc
+//
+//	@ID             MarkInboxTestCaseUnread
+//	@Summary        Mark a Test Case in the current user's inbox as unread
+//	@Description    Mark a Test Case in a Test Plan in the current user's inbox as unread, or in every Test Plan without testPlanID
+//	@Tags           test-cases
+//	@Accept         json
+//	@Produce        json
+//	@Param          testCaseID  path        string  true    "Test Case ID"
+//	@Param          testPlanID  query       int     false   "Test Plan ID"
+//	@Success        204
+//	@Failure        400         {object}    problemdetail.ProblemDetail
+//	@Failure        500         {object}    problemdetail.ProblemDetail
+//	@Router         /v1/me/test-cases/inbox/{testCaseID}/unread [post]
+func MarkInboxTestCaseUnread(testCasesService services.TestCaseService, logger logging.Logger) fiber.Handler {
+	return func(ctx *fiber.Ctx) error {
+		userID := authutil.GetAuthUserID(ctx)
+		testCaseID := ctx.Params("testCaseID", "")
+		if _, err := uuid.Parse(testCaseID); err != nil {
+			return problemdetail.BadRequest(ctx, "invalid test case id")
+		}
+
+		if err := testCasesService.MarkAssignedAsUnread(ctx.Context(), userID, testCaseID, int64(ctx.QueryInt("testPlanID", 0))); err != nil {
+			logger.Error(loggedmodule.ApiTestCases, "failed to mark test case as unread", "error", err)
+			return problemdetail.ServerErrorProblem(ctx, "failed to mark test case as unread")
+		}
+
+		return ctx.SendStatus(fiber.StatusNoContent)
+	}
+}

@@ -124,6 +124,12 @@ export async function markInboxTestCaseViewed(testCaseID: string, testPlanID: nu
   });
 }
 
+export async function markInboxTestCaseUnread(testCaseID: string, testPlanID: number) {
+  return apiClient.request("post", "/v1/me/test-cases/inbox/{testCaseID}/unread", {
+    params: { path: { testCaseID }, query: { testPlanID } },
+  });
+}
+
 export async function getTestCasesByTestPlanID(testPlanID: number) {
   return apiClient.request("get", "/v1/test-plans/{testPlanID}/test-cases", {
     params: { path: { testPlanID: testPlanID } },
@@ -179,17 +185,6 @@ export async function importTestCasesFromFile(
   }
 
   return res.data as { message: string };
-}
-
-export async function markTestCaseAsDraft(testCaseID: string) {
-  return apiClient.request("post", "/v1/test-cases/{testCaseID}/mark-draft", {
-    params: { path: { testCaseID } },
-  });
-}
-export async function unMarkTestCaseAsDraft(testCaseID: string) {
-  return apiClient.request("post", "/v1/test-cases/{testCaseID}/unmark-draft", {
-    params: { path: { testCaseID } },
-  });
 }
 
 export function useClosedTestCasesQuery(projectID: string) {

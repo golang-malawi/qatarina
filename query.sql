@@ -593,6 +593,15 @@ WHERE test_case_id = sqlc.arg(test_case_id)
   AND (sqlc.arg(test_plan_id)::bigint = 0 OR test_plan_id = sqlc.arg(test_plan_id)::bigint)
   AND viewed_at IS NULL;
 
+-- name: MarkAssignedTestCaseUnread :exec
+-- Marks the user's assignment of a test case in one test plan as unread, or in every
+-- test plan when test_plan_id is 0
+UPDATE test_plan_cases
+SET viewed_at = NULL
+WHERE test_case_id = sqlc.arg(test_case_id)
+  AND assigned_to_id = sqlc.arg(user_id)
+  AND (sqlc.arg(test_plan_id)::bigint = 0 OR test_plan_id = sqlc.arg(test_plan_id)::bigint);
+
 -- name: TestCaseListByProjectPaged :many
 SELECT *
 FROM test_cases
@@ -899,6 +908,30 @@ SELECT * FROM test_runs WHERE project_id = $1;
 -- name: GetTestRun :one
 SELECT * FROM test_runs WHERE id = $1;
 
+-- name: GetTestRunForUpdate :one
+SELECT * FROM test_runs WHERE id = $1 FOR UPDATE;
+
+-- name: GetTestRunResultBySubmissionID :one
+SELECT id FROM test_run_results WHERE test_run_id = $1 AND submission_id = $2;
+
+-- name: GetTestRunSiblingsForUpdate :many
+SELECT id, is_closed
+FROM test_runs
+WHERE test_case_id = sqlc.arg(test_case_id)::uuid
+  AND test_plan_id = sqlc.arg(test_plan_id)::int
+  AND id <> sqlc.arg(test_run_id)::uuid
+ORDER BY id
+FOR UPDATE;
+
+-- name: TestCaseHasClosedRun :one
+SELECT EXISTS (
+    SELECT 1
+    FROM test_runs
+    WHERE test_case_id = sqlc.arg(test_case_id)::uuid
+      AND test_plan_id = NULLIF(sqlc.arg(test_plan_id)::int, 0)
+      AND is_closed IS TRUE
+);
+
 -- name: DeleteTestRun :execrows
 DELETE FROM test_runs WHERE id = $1;
 
@@ -928,13 +961,14 @@ UPDATE test_runs SET
     expected_result = $9,
     environment_id = $10
 WHERE id = $1
+  AND is_closed IS NOT TRUE
 RETURNING id;
 
 -- name: InsertTestRunResult :one
 INSERT INTO test_run_results (
-    id, test_run_id, status, result, notes, executed_by, executed_at, created_at, updated_at
+    id, test_run_id, submission_id, status, result, notes, executed_by, executed_at, created_at, updated_at
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8, $9
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10
 )
 RETURNING id;
 
@@ -1198,6 +1232,9 @@ LIMIT 5;
 
 -- name: IsTestCaseActive :one
 SELECT is_draft FROM test_cases WHERE id = $1;
+
+-- name: LockTestCaseForUpdate :one
+SELECT is_draft FROM test_cases WHERE id = $1 FOR UPDATE;
 
 -- name: ExecuteTestRun :exec
 UPDATE test_runs

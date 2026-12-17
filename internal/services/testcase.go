@@ -81,6 +81,9 @@ type TestCaseService interface {
 	// MarkAssignedAsViewed marks a test case in a test plan in the user's inbox as viewed, or in
 	// every test plan with testPlanID 0
 	MarkAssignedAsViewed(ctx context.Context, userID int64, testCaseID string, testPlanID int64) error
+	// MarkAssignedAsUnread marks a test case in a test plan in the user's inbox as unread, or in
+	// every test plan with testPlanID 0
+	MarkAssignedAsUnread(ctx context.Context, userID int64, testCaseID string, testPlanID int64) error
 	// MarkAsDraft is used to mark a test case as draft
 	MarkAsDraft(ctx context.Context, testCaseID string) error
 	// UnMarkAsDraft is used to unmark a draft test case
@@ -911,6 +914,23 @@ func (t *testCaseServiceImpl) MarkAssignedAsViewed(ctx context.Context, userID i
 	})
 	if err != nil {
 		return fmt.Errorf("failed to mark test case as viewed: %w", err)
+	}
+	return nil
+}
+
+func (t *testCaseServiceImpl) MarkAssignedAsUnread(ctx context.Context, userID int64, testCaseID string, testPlanID int64) error {
+	id, err := uuid.Parse(testCaseID)
+	if err != nil {
+		return fmt.Errorf("invalid test case id: %w", err)
+	}
+
+	err = t.queries.MarkAssignedTestCaseUnread(ctx, dbsqlc.MarkAssignedTestCaseUnreadParams{
+		TestCaseID: id,
+		UserID:     userID,
+		TestPlanID: testPlanID,
+	})
+	if err != nil {
+		return fmt.Errorf("failed to mark test case as unread: %w", err)
 	}
 	return nil
 }
