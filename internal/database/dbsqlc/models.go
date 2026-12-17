@@ -547,15 +547,16 @@ type TestRunAttachment struct {
 }
 
 type TestRunResult struct {
-	ID         uuid.UUID
-	TestRunID  uuid.UUID
-	Status     TestRunState
-	Result     string
-	Notes      sql.NullString
-	ExecutedBy sql.NullInt32
-	ExecutedAt time.Time
-	CreatedAt  time.Time
-	UpdatedAt  time.Time
+	ID           uuid.UUID
+	TestRunID    uuid.UUID
+	Status       TestRunState
+	Result       string
+	Notes        sql.NullString
+	ExecutedBy   sql.NullInt32
+	ExecutedAt   time.Time
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+	SubmissionID uuid.NullUUID
 }
 
 type TestRunsComment struct {
