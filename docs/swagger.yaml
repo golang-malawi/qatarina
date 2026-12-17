@@ -2840,6 +2840,46 @@ paths:
       summary: Get the previous and next Test Cases in the current user's inbox
       tags:
       - test-cases
+  /v1/me/test-cases/inbox/{testCaseID}/unread:
+    post:
+      description: Mark a Test Case in a Test Plan in the current user's inbox as
+        unread, or in every Test Plan without testPlanID
+      operationId: MarkInboxTestCaseUnread
+      parameters:
+      - description: Test Case ID
+        in: path
+        name: testCaseID
+        required: true
+        schema:
+          type: string
+      - description: Test Plan ID
+        in: query
+        name: testPlanID
+        schema:
+          type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "204":
+          description: No Content
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Bad Request
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/problemdetail.ProblemDetail'
+          description: Internal Server Error
+      summary: Mark a Test Case in the current user's inbox as unread
+      tags:
+      - test-cases
   /v1/me/test-cases/inbox/{testCaseID}/view:
     post:
       description: Mark a Test Case in a Test Plan in the current user's inbox as

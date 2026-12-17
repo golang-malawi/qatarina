@@ -581,6 +581,15 @@ WHERE test_case_id = sqlc.arg(test_case_id)
   AND (sqlc.arg(test_plan_id)::bigint = 0 OR test_plan_id = sqlc.arg(test_plan_id)::bigint)
   AND viewed_at IS NULL;
 
+-- name: MarkAssignedTestCaseUnread :exec
+-- Marks the user's assignment of a test case in one test plan as unread, or in every
+-- test plan when test_plan_id is 0
+UPDATE test_plan_cases
+SET viewed_at = NULL
+WHERE test_case_id = sqlc.arg(test_case_id)
+  AND assigned_to_id = sqlc.arg(user_id)
+  AND (sqlc.arg(test_plan_id)::bigint = 0 OR test_plan_id = sqlc.arg(test_plan_id)::bigint);
+
 -- name: TestCaseListByProjectPaged :many
 SELECT *
 FROM test_cases

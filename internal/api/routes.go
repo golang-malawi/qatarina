@@ -145,6 +145,7 @@ func (api *API) routes() {
 		meV1.Get("/test-cases/inbox/:testCaseID/navigation", apiv1.GetInboxNavigation(api.TestCasesService, api.AccessService, api.logger))
 		meV1.Get("/test-cases/inbox/:testCaseID", can(view, testCase), apiv1.GetAssignedTestCase(api.TestCasesService, api.logger))
 		meV1.Post("/test-cases/inbox/:testCaseID/view", apiv1.MarkInboxTestCaseViewed(api.TestCasesService, api.logger))
+		meV1.Post("/test-cases/inbox/:testCaseID/unread", apiv1.MarkInboxTestCaseUnread(api.TestCasesService, api.logger))
 		meV1.Get("/test-cases/summary", apiv1.GetExecutionSummary(api.TestCasesService, api.logger))
 	}
 

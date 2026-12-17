@@ -35,8 +35,7 @@ import {
 } from "@tanstack/react-query";
 import {
   markInboxTestCaseViewed,
-  markTestCaseAsDraft,
-  unMarkTestCaseAsDraft,
+  markInboxTestCaseUnread,
 } from "@/services/TestCaseService";
 import {
   createTestRun,
@@ -271,6 +270,21 @@ function InboxTestCaseView() {
     },
   });
 
+  const markUnreadMutation = useMutation({
+    mutationFn: () => markInboxTestCaseUnread(testCaseId, testPlanID),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["testCases", "inbox"] });
+      navigate({ to: "/workspace/test-cases/inbox" });
+    },
+    onError: () => {
+      toaster.create({
+        title: "Error",
+        description: "Failed to mark test case as unread",
+        type: "error",
+      });
+    },
+  });
+
   useEffect(() => {
     if (!tc.is_viewed) {
       markViewedMutation.mutate();
@@ -367,35 +381,6 @@ function InboxTestCaseView() {
       toaster.create({
         title: "Error",
         description: "Failed to record test result",
-        type: "error",
-      });
-    },
-  });
-
-  const toggleDraftMutation = useMutation({
-    mutationFn: async () => {
-      if (isDraft) {
-        return unMarkTestCaseAsDraft(testCaseId);
-      }
-      return markTestCaseAsDraft(testCaseId);
-    },
-    onSuccess: () => {
-      toaster.create({
-        title: "Success",
-        description: isDraft
-          ? "Test case unmarked as draft"
-          : "Test case marked as draft",
-        type: "success",
-      });
-
-      queryClient.invalidateQueries({
-        queryKey: findTestCaseInboxByIdQueryOptions(testCaseId).queryKey,
-      });
-    },
-    onError: () => {
-      toaster.create({
-        title: "Error",
-        description: "Failed to update draft status",
         type: "error",
       });
     },
@@ -503,23 +488,37 @@ function InboxTestCaseView() {
         <Heading size="lg" color="fg.heading">
           {tc.title}
         </Heading>
-        <ActionsMenu
-          items={[
-            { value: "test-plan", label: "Go to Test Plan", onSelect: goToTestPlan },
-            {
-              value: "view",
-              label: "View",
-              onSelect: () =>
-                navigate({ to: `/projects/${tc.project_id}/test-cases/${testCaseId}/` }),
-            },
-            {
-              value: "toggle-draft",
-              label: isDraft ? "Unmark as Draft" : "Mark as Draft",
-              disabled: toggleDraftMutation.isPending,
-              onSelect: () => toggleDraftMutation.mutate(),
-            },
-          ]}
-        />
+        <Menu.Root>
+          <Menu.Trigger asChild>
+            <Button size="sm" variant="outline" colorPalette="brand">
+              <IconChevronDown />
+              Actions
+            </Button>
+          </Menu.Trigger>
+          <Menu.Content bg="bg.surface" border="sm" borderColor="border.subtle">
+            <Menu.Item
+              value="test-plan"
+              onClick={() => navigate({ to: `/projects/${tc.project_id}/test-plans/${tc.test_plan_id}/` })}
+            >
+              Go to Test Plan
+            </Menu.Item>
+            <Menu.Item value="" onClick={() => navigate({ to: `/projects/${tc.project_id}/test-cases/${testCaseId}/` })}>
+              View
+            </Menu.Item>
+            {tc.is_viewed && (
+              <>
+                <Menu.Separator />
+                <Menu.Item
+                  value="mark-unread"
+                  disabled={markUnreadMutation.isPending}
+                  onClick={() => markUnreadMutation.mutate()}
+                >
+                  Mark as Unread
+                </Menu.Item>
+              </>
+            )}
+          </Menu.Content>
+        </Menu.Root>
       </Flex>
 
       <Container my="4">

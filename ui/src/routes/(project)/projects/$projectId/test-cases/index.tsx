@@ -52,8 +52,6 @@ import {
   approveSuggestedTestCase,
   rejectSuggestedTestCase,
   branchTestCase,
-  markTestCaseAsDraft,
-  unMarkTestCaseAsDraft,
   deleteTestCase,
   transferTestCase,
   exportTestCasesToFile,
@@ -97,7 +95,6 @@ const rowActionPermission: Record<string, Permission> = {
   edit: "test_case.update",
   branch: "test_case.create",
   transfer: "test_case.update",
-  "toggle-draft": "test_case.update",
   use: "test_plan.update",
   delete: "test_case.delete",
 };
@@ -646,35 +643,6 @@ export default function ListProjectTestCases() {
                   label: t("test_cases.transfer"),
                   icon: LuArrowRightLeft,
                   onClick: (row) => handleTransferClick(row),
-                },
-                {
-                  name: "toggle-draft",
-                  label: (row) =>
-                    row.is_draft
-                      ? t("test_cases.unmark_as_draft")
-                      : t("test_cases.mark_as_draft"),
-                  onClick: async (row) => {
-                    if (!row.id) return;
-                    try {
-                      if (row.is_draft) {
-                        await unMarkTestCaseAsDraft(String(row.id));
-                        toaster.success({ title: t("test_cases.unmark_draft.success") });
-                      } else {
-                        await markTestCaseAsDraft(String(row.id));
-                        toaster.success({ title: t("test_cases.mark_draft.success") });
-                      }
-                      await queryClient.invalidateQueries({
-                        queryKey: ["get", "/v1/projects/{projectID}/test-cases"],
-                      });
-                    } catch (err: any) {
-                      toaster.error({
-                        title: row.is_draft
-                          ? t("test_cases.unmark_draft.error")
-                          : t("test_cases.mark_draft.error"),
-                        description: err?.message,
-                      });
-                    }
-                  },
                 },
                 {
                   name: "use",
