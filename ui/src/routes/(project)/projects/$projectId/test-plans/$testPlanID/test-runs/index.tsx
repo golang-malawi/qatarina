@@ -163,9 +163,10 @@ function TestPlanTestRunsPage() {
         run.id,
         run.code,
         run.test_case_title,
+        run.actual_result,
+        run.notes,
         run.executed_by,
         run.result_state,
-        run.notes,
       ]
         .filter(Boolean)
         .join(" ")

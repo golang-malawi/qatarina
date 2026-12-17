@@ -97,7 +97,7 @@ function SignUpPage() {
       // Same workaround as the login page: context state needs a tick to refresh.
       await sleep(1);
 
-      await navigate({ to: "/", replace: true });
+      await navigate({ to: "/workspace/dashboard", replace: true });
     },
     onError: (error: unknown) => {
       console.error("Sign up failed", error);

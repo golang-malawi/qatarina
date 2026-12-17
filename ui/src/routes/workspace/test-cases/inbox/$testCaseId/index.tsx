@@ -6,8 +6,10 @@ import {
   Container,
   Heading,
   Input,
+  Link as ChakraLink,
   Menu,
   Flex,
+  Portal,
   Text,
   Textarea,
 } from "@chakra-ui/react";
@@ -16,8 +18,9 @@ import {
   IconChevronLeft,
   IconChevronRight,
 } from "@tabler/icons-react";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import {
+  findInboxFilterOptionsQueryOptions,
   findInboxNavigationQueryOptions,
   findTestCaseInboxByIdQueryOptions,
   findTestCaseSummaryQueryOptions,
@@ -32,8 +35,7 @@ import {
 } from "@tanstack/react-query";
 import {
   markInboxTestCaseViewed,
-  markTestCaseAsDraft,
-  unMarkTestCaseAsDraft,
+  markInboxTestCaseUnread,
 } from "@/services/TestCaseService";
 import {
   createTestRun,
@@ -79,7 +81,7 @@ export const Route = createFileRoute(
 function TestCaseInboxItem() {
   const { testCaseId } = Route.useParams();
   const { plan } = Route.useSearch();
-  // Keyed so typed results, notes and attachments don't carry over between inbox rows
+  // Keyed so typed results and attachments don't carry over between inbox rows
   return <InboxTestCaseView key={`${testCaseId}:${plan ?? ""}`} />;
 }
 
@@ -93,6 +95,49 @@ const QUICK_RESPONSES = [
   { label: "Works partially", autoSubmit: false },
   { label: "Unable to test", autoSubmit: false },
 ] as const;
+
+type ActionItem = {
+  value: string;
+  label: string;
+  onSelect: () => void;
+  disabled?: boolean;
+};
+
+// Chakra v3 menus need the Portal + Positioner wrapper, otherwise the popup isn't
+// positioned against the trigger and can be clipped or hidden behind other content.
+function ActionsMenu({ items }: { items: ActionItem[] }) {
+  return (
+    <Menu.Root positioning={{ placement: "bottom-end" }}>
+      <Menu.Trigger asChild>
+        <Button size="sm" variant="outline" colorPalette="brand">
+          <IconChevronDown />
+          Actions
+        </Button>
+      </Menu.Trigger>
+      <Portal>
+        <Menu.Positioner>
+          <Menu.Content
+            bg="bg.surface"
+            border="sm"
+            borderColor="border.subtle"
+            zIndex="dropdown"
+          >
+            {items.map((item) => (
+              <Menu.Item
+                key={item.value}
+                value={item.value}
+                disabled={item.disabled}
+                onClick={item.onSelect}
+              >
+                {item.label}
+              </Menu.Item>
+            ))}
+          </Menu.Content>
+        </Menu.Positioner>
+      </Portal>
+    </Menu.Root>
+  );
+}
 
 // Steps through the inbox in list order (newest first), one test case at a time
 function InboxNavigation({
@@ -174,7 +219,6 @@ function InboxTestCaseView() {
   );
 
   const [resultText, setResultText] = useState("");
-  const [notesText, setNotesText] = useState("");
   const [attachmentFiles, setAttachmentFiles] = useState<File[]>([]);
   const attachmentInputRef = useRef<HTMLInputElement | null>(null);
   const resultInputRef = useRef<HTMLTextAreaElement | null>(null);
@@ -188,10 +232,32 @@ function InboxTestCaseView() {
     tc.preconditions ?? "",
   );
 
+  // Reuse already-cached inbox filter options (which include project labels) before fetching
+  const { data: filterOptions } = useQuery(
+    findInboxFilterOptionsQueryOptions(inboxFilters.includeClosed, inboxFilters.projectId),
+  );
+  const cachedProjectTitle =
+    (tc as { project_title?: string }).project_title ??
+    filterOptions?.projects?.find((p) => Number(p.value) === tc.project_id)?.label;
+
+  const { data: project } = $api.useQuery(
+    "get",
+    "/v1/projects/{projectID}",
+    { params: { path: { projectID: tc.project_id!.toString() } } },
+    { enabled: Boolean(tc.project_id) && !cachedProjectTitle },
+  );
+
+  const projectTitle =
+    cachedProjectTitle ??
+    (project as { title?: string; name?: string } | undefined)?.title ??
+    (project as { title?: string; name?: string } | undefined)?.name ??
+    (tc.project_id ? `Project #${tc.project_id}` : undefined);
+
   const { data: { environments = [] } = {} } = $api.useQuery(
     "get",
     "/v1/projects/{projectID}/environments",
     { params: { path: { projectID: tc.project_id!.toString() } } },
+    { enabled: Boolean(tc.project_id) },
   );
 
   const env = environments.find((e: any) => e.id === tc.environment_id);
@@ -201,6 +267,21 @@ function InboxTestCaseView() {
     onSuccess: () => {
       // Refreshes the inbox list, this item and the unseen count
       queryClient.invalidateQueries({ queryKey: ["testCases", "inbox"] });
+    },
+  });
+
+  const markUnreadMutation = useMutation({
+    mutationFn: () => markInboxTestCaseUnread(testCaseId, testPlanID),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["testCases", "inbox"] });
+      navigate({ to: "/workspace/test-cases/inbox" });
+    },
+    onError: () => {
+      toaster.create({
+        title: "Error",
+        description: "Failed to mark test case as unread",
+        type: "error",
+      });
     },
   });
 
@@ -245,7 +326,6 @@ function InboxTestCaseView() {
         test_run_id: run.id,
         result_state: status,
         actual_result: actualResult,
-        notes: notesText,
         // snapshot of the description with the steps the tester ticked
         expected_result: tc.description
           ? applyChecklistState(tc.description, checklist.checked)
@@ -279,7 +359,6 @@ function InboxTestCaseView() {
         type: "success",
       });
       setResultText("");
-      setNotesText("");
       checklist.reset();
       setAttachmentFiles([]);
       if (attachmentInputRef.current) {
@@ -289,7 +368,7 @@ function InboxTestCaseView() {
       // Refreshes the inbox list (whatever filters are applied), this item, the counts
       // and the filter options
       queryClient.invalidateQueries({ queryKey: ["testCases", "inbox"] });
-      queryClient.invalidateQueries(findTestCaseSummaryQueryOptions);
+      queryClient.invalidateQueries(findTestCaseSummaryQueryOptions());
       if (tc.test_plan_id) {
         invalidateTestPlanProgress(queryClient, tc.test_plan_id);
       }
@@ -302,35 +381,6 @@ function InboxTestCaseView() {
       toaster.create({
         title: "Error",
         description: "Failed to record test result",
-        type: "error",
-      });
-    },
-  });
-
-  const toggleDraftMutation = useMutation({
-    mutationFn: async () => {
-      if (isDraft) {
-        return unMarkTestCaseAsDraft(testCaseId);
-      }
-      return markTestCaseAsDraft(testCaseId);
-    },
-    onSuccess: () => {
-      toaster.create({
-        title: "Success",
-        description: isDraft
-          ? "Test case unmarked as draft"
-          : "Test case marked as draft",
-        type: "success",
-      });
-
-      queryClient.invalidateQueries({
-        queryKey: findTestCaseInboxByIdQueryOptions(testCaseId).queryKey,
-      });
-    },
-    onError: () => {
-      toaster.create({
-        title: "Error",
-        description: "Failed to update draft status",
         type: "error",
       });
     },
@@ -365,6 +415,9 @@ function InboxTestCaseView() {
     });
   };
 
+  const goToTestPlan = () =>
+    navigate({ to: `/projects/${tc.project_id}/test-plans/${tc.test_plan_id}/` });
+
   // A closed test plan is locked, so its test cases open read only
   if (tc.is_test_plan_closed || tc.is_closed) {
     return (
@@ -374,26 +427,33 @@ function InboxTestCaseView() {
           <Heading size="lg" color="fg.heading">
             {tc.title}
           </Heading>
-          <Menu.Root>
-            <Menu.Trigger asChild>
-              <Button size="sm" variant="outline" colorPalette="brand">
-                <IconChevronDown />
-                Actions
-              </Button>
-            </Menu.Trigger>
-            <Menu.Content bg="bg.surface" border="sm" borderColor="border.subtle">
-              <Menu.Item
-                value="test-plan"
-                onClick={() => navigate({ to: `/projects/${tc.project_id}/test-plans/${tc.test_plan_id}/` })}
-              >
-                Go to Test Plan
-              </Menu.Item>
-            </Menu.Content>
-          </Menu.Root>
+          <ActionsMenu
+            items={[
+              { value: "test-plan", label: "Go to Test Plan", onSelect: goToTestPlan },
+            ]}
+          />
         </Flex>
         <Badge colorScheme="gray" ml={2}>
           {tc.is_test_plan_closed ? "Test plan closed" : "Closed"}
         </Badge>
+        {tc.project_id && projectTitle && (
+          <Text mt={2} color="fg.muted">
+            <strong>Project:</strong>{" "}
+            <ChakraLink
+              asChild
+              color="inherit"
+              textDecoration="none"
+              _hover={{ color: "brand.fg", textDecoration: "underline" }}
+            >
+              <Link
+                to="/projects/$projectId"
+                params={{ projectId: String(tc.project_id) }}
+              >
+                {projectTitle}
+              </Link>
+            </ChakraLink>
+          </Text>
+        )}
         {tc.test_plan_name && (
           <Text mt={2} color="fg.muted">
             <strong>Test plan:</strong> {tc.test_plan_name}
@@ -445,13 +505,18 @@ function InboxTestCaseView() {
             <Menu.Item value="" onClick={() => navigate({ to: `/projects/${tc.project_id}/test-cases/${testCaseId}/` })}>
               View
             </Menu.Item>
-            <Menu.Item
-              value="toggle-draft"
-              disabled={toggleDraftMutation.isPending}
-              onClick={() => toggleDraftMutation.mutate()}
-            >
-              {isDraft ? "Unmark as Draft" : "Mark as Draft"}
-            </Menu.Item>
+            {tc.is_viewed && (
+              <>
+                <Menu.Separator />
+                <Menu.Item
+                  value="mark-unread"
+                  disabled={markUnreadMutation.isPending}
+                  onClick={() => markUnreadMutation.mutate()}
+                >
+                  Mark as Unread
+                </Menu.Item>
+              </>
+            )}
           </Menu.Content>
         </Menu.Root>
       </Flex>
@@ -460,6 +525,24 @@ function InboxTestCaseView() {
         <Text color="fg.muted">
           <strong>Code:</strong> {tc.code}
         </Text>
+        {tc.project_id && projectTitle && (
+          <Text color="fg.muted">
+            <strong>Project:</strong>{" "}
+            <ChakraLink
+              asChild
+              color="inherit"
+              textDecoration="none"
+              _hover={{ color: "brand.fg", textDecoration: "underline" }}
+            >
+              <Link
+                to="/projects/$projectId"
+                params={{ projectId: String(tc.project_id) }}
+              >
+                {projectTitle}
+              </Link>
+            </ChakraLink>
+          </Text>
+        )}
         {tc.test_plan_name && (
           <Text color="fg.muted">
             <strong>Test plan:</strong> {tc.test_plan_name}
@@ -537,12 +620,6 @@ function InboxTestCaseView() {
           placeholder="Observed behaviour (result)"
           value={resultText}
           onChange={(e) => setResultText(e.target.value)}
-          mb="2"
-        />
-        <Textarea
-          placeholder="Notes about the testing process"
-          value={notesText}
-          onChange={(e) => setNotesText(e.target.value)}
           mb="4"
         />
         <Box mb="4">

@@ -562,7 +562,7 @@ const SidebarContent = ({ header, ...rest }: SidebarProps) => {
   }, [visibleItems]);
   // Projects list intentionally removed from sidebar navigation
 
-  const { data: unseenCount = 0 } = useQuery(findInboxUnseenCountQueryOptions);
+  const { data: unseenCount = 0 } = useQuery(findInboxUnseenCountQueryOptions());
 
   return (
     <Box
