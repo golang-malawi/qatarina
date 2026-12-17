@@ -250,19 +250,32 @@ func (t *testRunService) Update(ctx context.Context, testRunID string, request *
 		run.IsClosed = common.NewNullBool(*request.IsClosed)
 	}
 	run.UpdatedAt = common.NullTime(time.Now())
-
-	_, err = queries.CommitTestRunResult(ctx, dbsqlc.CommitTestRunResultParams{
-		ID:             run.ID,
-		TestedByID:     run.TestedByID,
-		Notes:          run.Notes,
-		UpdatedAt:      run.UpdatedAt,
-		ResultState:    run.ResultState,
-		IsClosed:       run.IsClosed,
-		TestedOn:       run.TestedOn,
-		ActualResult:   run.ActualResult,
-		ExpectedResult: run.ExpectedResult,
-		EnvironmentID:  run.EnvironmentID,
-	})
+	isClosed := run.IsClosed.Valid && run.IsClosed.Bool
+	testedOn := run.TestedOn
+	if testedOn.IsZero() {
+		testedOn = time.Now()
+	}
+	_, err = tx.ExecContext(ctx, `
+		UPDATE test_runs SET
+			result_state = $1,
+			is_closed = $2,
+			notes = $3,
+			tested_on = $4,
+			actual_result = $5,
+			expected_result = $6,
+			environment_id = $7,
+			updated_at = $8
+		WHERE id = $9`,
+		run.ResultState,
+		isClosed,
+		run.Notes,
+		testedOn,
+		run.ActualResult,
+		run.ExpectedResult,
+		run.EnvironmentID,
+		time.Now(),
+		run.ID,
+	)
 	if err != nil {
 		return nil, fmt.Errorf("failed to update test run: %w", err)
 	}

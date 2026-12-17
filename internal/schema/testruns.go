@@ -124,6 +124,7 @@ type TestRunResponse struct {
 	TestPlanID      int64  `json:"test_plan_id"`
 	TestCaseID      string `json:"test_case_id"`
 	TestedByID      int32  `json:"tested_by_id"`
+	AssignedToID    int32  `json:"assigned_to_id,omitempty"`
 	Code            string `json:"code"`
 	ResultState     string `json:"result_state"`
 	IsClosed        bool   `json:"is_closed"`
@@ -145,6 +146,7 @@ func NewTestRunResponseFromRow(tr dbsqlc.ListTestRunsByPlanRow) TestRunResponse 
 		TestPlanID:      int64(tr.TestPlanID.Int32),
 		TestCaseID:      tr.TestCaseID.String(),
 		TestedByID:      tr.TestedByID.Int32,
+		AssignedToID:    tr.AssignedToID.Int32,
 		Code:            tr.Code,
 		ResultState:     string(tr.ResultState),
 		IsClosed:        tr.IsClosed.Valid && tr.IsClosed.Bool,
@@ -167,6 +169,7 @@ func NewTestRunResponseFromEntity(tr *dbsqlc.TestRun) TestRunResponse {
 		TestPlanID:     int64(tr.TestPlanID.Int32),
 		TestCaseID:     tr.TestCaseID.String(),
 		TestedByID:     tr.TestedByID.Int32,
+		AssignedToID:   tr.AssignedToID.Int32,
 		Code:           tr.Code,
 		ResultState:    string(tr.ResultState),
 		IsClosed:       tr.IsClosed.Valid && tr.IsClosed.Bool,

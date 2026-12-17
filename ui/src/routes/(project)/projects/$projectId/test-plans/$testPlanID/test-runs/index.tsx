@@ -47,6 +47,7 @@ import { useAuth } from "@/context/AuthContext";
 type TestRunItem = components["schemas"]["schema.TestRunResponse"] & {
   latest_result_id?: string;
   attachment_count?: number;
+  assigned_to_id?: number;
 };
 type ResultFilter = "all" | "passed" | "failed" | "pending";
 // Awaiting review: a result was recorded but the plan owner has not closed the run yet
@@ -358,7 +359,10 @@ function TestPlanTestRunsPage() {
             const submittedByCurrentUser =
               Number(user?.user_id) > 0 &&
               Number(run.tested_by_id) === Number(user?.user_id);
-            const canEdit = canExecute || submittedByCurrentUser;
+            const assignedToCurrentUser =
+              Number(user?.user_id) > 0 &&
+              Number(run.assigned_to_id) === Number(user?.user_id);
+            const canEdit = canExecute || submittedByCurrentUser || assignedToCurrentUser;
 
             return (
               <Card.Root
@@ -418,6 +422,15 @@ function TestPlanTestRunsPage() {
                             ID: {runId}
                           </Badge>
                         )}
+                        {canEdit && editingRunId !== runId && (
+                          <Button
+                            size="xs"
+                            variant="outline"
+                            onClick={() => startEditing(run)}
+                          >
+                            {t("test_plans.runs.edit")}
+                          </Button>
+                        )}
                       </HStack>
                     </Flex>
 
@@ -468,17 +481,6 @@ function TestPlanTestRunsPage() {
                       latestResultId={run.latest_result_id}
                       attachmentCount={run.attachment_count}
                     />
-
-                    {canEdit && editingRunId !== runId && (
-                      <Button
-                        alignSelf="start"
-                        size="sm"
-                        variant="outline"
-                        onClick={() => startEditing(run)}
-                      >
-                        {t("test_plans.runs.edit")}
-                      </Button>
-                    )}
 
                     {canEdit && editingRunId === runId && (
                       <Stack
