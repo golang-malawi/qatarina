@@ -188,15 +188,43 @@ func UpdateTestRun(testRunService services.TestRunService, accessService service
 		if testRun.AssignedToID.Valid && int64(testRun.AssignedToID.Int32) == userID {
 			submitter = true
 		}
-		if !submitter {
+		changesClosedState := request.IsClosed != nil
+		isClosed := testRun.IsClosed.Valid && testRun.IsClosed.Bool
+		hasExecutorPermission := false
+		if changesClosedState || isClosed || !submitter {
 			if _, err := accessService.Authorize(c.Context(), userID, int64(testRun.ProjectID), services.PermTestRunExecute); err != nil {
 				return problemdetail.Forbidden(c, "you cannot edit this test run")
 			}
+			hasExecutorPermission = true
+		}
+		if isClosed && !hasExecutorPermission {
+			return problemdetail.Forbidden(c, "you cannot edit a closed test run")
 		}
 
-		updated, err := testRunService.Update(c.Context(), testRunID, request)
+		testedByID := int32(0)
+		if testRun.TestedByID.Valid {
+			testedByID = testRun.TestedByID.Int32
+		}
+		assignedToID := int32(0)
+		if testRun.AssignedToID.Valid {
+			assignedToID = testRun.AssignedToID.Int32
+		}
+		updated, err := testRunService.Update(c.Context(), testRunID, request, services.TestRunUpdateGrant{
+			UserID:               userID,
+			TestedByID:           testedByID,
+			AssignedToID:         assignedToID,
+			HasExecutePermission: hasExecutorPermission,
+		})
 		if err != nil {
 			logger.Error(loggedmodule.ApiTestRuns, "failed to update test run", "testRunID", testRunID, "error", err)
+			if errors.Is(err, services.ErrTestPlanLocked) ||
+				errors.Is(err, services.ErrTestRunGrantChanged) ||
+				errors.Is(err, services.ErrTestRunClosed) {
+				return problemdetail.Conflict(c, err.Error())
+			}
+			if errors.Is(err, services.ErrTestRunEnvironment) {
+				return problemdetail.BadRequest(c, err.Error())
+			}
 			return problemdetail.ServerErrorProblem(c, "failed to update test run")
 		}
 		return c.JSON(schema.NewTestRunResponseFromEntity(updated))

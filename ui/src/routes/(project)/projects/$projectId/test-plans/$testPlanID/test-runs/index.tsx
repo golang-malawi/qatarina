@@ -50,7 +50,7 @@ type TestRunItem = components["schemas"]["schema.TestRunResponse"] & {
   assigned_to_id?: number;
 };
 type ResultFilter = "all" | "passed" | "failed" | "pending";
-type EditableResult = "passed" | "failed";
+type EditableResult = "passed" | "failed" | "";
 // Awaiting review: a result was recorded but the plan owner has not closed the run yet
 type ReviewFilter = "all" | "awaiting" | "reviewed";
 const RESULT_FILTERS = ["passed", "failed", "pending"] as const;
@@ -101,7 +101,7 @@ function TestPlanTestRunsPage() {
     });
   const [closingRunId, setClosingRunId] = useState<string | null>(null);
   const [editingRunId, setEditingRunId] = useState<string | null>(null);
-  const [editingStatus, setEditingStatus] = useState<EditableResult>("passed");
+  const [editingStatus, setEditingStatus] = useState<EditableResult>("");
   const [editingActual, setEditingActual] = useState("");
   const [editingNotes, setEditingNotes] = useState("");
   const [savingRunId, setSavingRunId] = useState<string | null>(null);
@@ -203,9 +203,10 @@ function TestPlanTestRunsPage() {
   };
 
   const startEditing = (run: TestRunItem) => {
+    if (savingRunId !== null) return;
     setEditingRunId(run.id ?? null);
     const status = getResultState(run.result_state);
-    setEditingStatus(status === "failed" ? "failed" : "passed");
+    setEditingStatus(status === "failed" ? "failed" : status === "passed" ? "passed" : "");
     setEditingActual(run.actual_result ?? "");
     setEditingNotes(run.notes ?? "");
   };
@@ -215,19 +216,19 @@ function TestPlanTestRunsPage() {
     try {
       setSavingRunId(run.id);
       await updateTestRun(run.id, {
-        result_state: editingStatus,
+        ...(editingStatus ? { result_state: editingStatus } : {}),
         actual_result: editingActual,
         notes: editingNotes,
       });
       toaster.success({ title: t("test_plans.runs.edit_saved") });
-      setEditingRunId(null);
+      setEditingRunId((current) => current === run.id ? null : current);
       await refetch();
       invalidateTestPlanProgress(queryClient, testPlanID);
     } catch (updateError) {
       console.error("Failed to update test run", updateError);
       toaster.error({ title: t("test_plans.runs.edit_error") });
     } finally {
-      setSavingRunId(null);
+      setSavingRunId((current) => current === run.id ? null : current);
     }
   };
 
@@ -424,7 +425,7 @@ function TestPlanTestRunsPage() {
                             ID: {runId}
                           </Badge>
                         )}
-                        {canEdit && editingRunId !== runId && (
+                        {canEdit && savingRunId === null && editingRunId !== runId && (
                           <Button
                             size="xs"
                             variant="outline"
