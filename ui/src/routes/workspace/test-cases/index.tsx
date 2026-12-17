@@ -4,13 +4,7 @@ import {
   TestCaseListQueryParams,
 } from "@/data/queries/test-cases";
 import { Button, Flex, Heading, HStack, Text } from "@chakra-ui/react";
-import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import {
-  markTestCaseAsDraft,
-  unMarkTestCaseAsDraft, 
-} from "@/services/TestCaseService";
-import { toaster } from "@/components/ui/toaster";
 import type { components } from "@/lib/api/v1";
 import { LuEye, LuPencil } from "react-icons/lu";
 import React from "react";
@@ -26,7 +20,6 @@ type TestCaseListResponse =
 
 function TestCasePage() {
   const { t } = useTranslation();
-  const queryClient = useQueryClient();
 
   const queryFactory = React.useCallback(
     ({
@@ -125,33 +118,6 @@ function TestCasePage() {
         rowActions={[
           { name: "view", label: t("test_cases.view"), icon: LuEye },
           { name: "edit", label: t("test_cases.edit"), icon: LuPencil },
-          {
-            name: "toggle-draft",
-            label: (row) =>
-              row.is_draft
-                ? t("test_cases.unmark_as_draft")
-                : t("test_cases.mark_as_draft"),
-            onClick: async (row) => {
-              if (!row.id) return;
-              try {
-                if (row.is_draft) {
-                  await unMarkTestCaseAsDraft(String(row.id));
-                  toaster.success({ title: t("test_cases.unmark_draft.success") });
-                } else {
-                  await markTestCaseAsDraft(String(row.id));
-                  toaster.success({ title: t("test_cases.mark_draft.success") });
-                }
-                queryClient.invalidateQueries(findTestCaseAllQueryOptions({}));
-              } catch (err: any) {
-                toaster.error({
-                  title: row.is_draft
-                    ? t("test_cases.unmark_draft.error")
-                    : t("test_cases.mark_draft.error"),
-                  description: err?.message,
-                });
-              }
-            },
-          },
         ]}
       />
     </div>
