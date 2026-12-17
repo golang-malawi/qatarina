@@ -50,6 +50,7 @@ type TestRunItem = components["schemas"]["schema.TestRunResponse"] & {
   assigned_to_id?: number;
 };
 type ResultFilter = "all" | "passed" | "failed" | "pending";
+type EditableResult = "passed" | "failed";
 // Awaiting review: a result was recorded but the plan owner has not closed the run yet
 type ReviewFilter = "all" | "awaiting" | "reviewed";
 const RESULT_FILTERS = ["passed", "failed", "pending"] as const;
@@ -100,7 +101,7 @@ function TestPlanTestRunsPage() {
     });
   const [closingRunId, setClosingRunId] = useState<string | null>(null);
   const [editingRunId, setEditingRunId] = useState<string | null>(null);
-  const [editingStatus, setEditingStatus] = useState<Exclude<ResultFilter, "all">>("pending");
+  const [editingStatus, setEditingStatus] = useState<EditableResult>("passed");
   const [editingActual, setEditingActual] = useState("");
   const [editingNotes, setEditingNotes] = useState("");
   const [savingRunId, setSavingRunId] = useState<string | null>(null);
@@ -203,7 +204,8 @@ function TestPlanTestRunsPage() {
 
   const startEditing = (run: TestRunItem) => {
     setEditingRunId(run.id ?? null);
-    setEditingStatus(getResultState(run.result_state) as Exclude<ResultFilter, "all">);
+    const status = getResultState(run.result_state);
+    setEditingStatus(status === "failed" ? "failed" : "passed");
     setEditingActual(run.actual_result ?? "");
     setEditingNotes(run.notes ?? "");
   };
@@ -494,11 +496,11 @@ function TestPlanTestRunsPage() {
                         <RadioGroup.Root
                           value={editingStatus}
                           onValueChange={(details) =>
-                            setEditingStatus(details.value as Exclude<ResultFilter, "all">)
+                            setEditingStatus(details.value as EditableResult)
                           }
                         >
                           <HStack gap={4}>
-                            {(["passed", "failed", "pending"] as const).map((status) => (
+                            {(["passed", "failed"] as const).map((status) => (
                               <RadioGroup.Item key={status} value={status}>
                                 <RadioGroup.ItemHiddenInput />
                                 <RadioGroup.ItemIndicator />

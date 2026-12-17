@@ -821,6 +821,7 @@
   "test_cases.kind.user_interface": "User interface",
   "test_cases.kind.scenario": "Scenario",
   "test_cases.select_kind_placeholder": "Select Test Kind",
+  "common.save": "Save",
   "common.cancel": "Cancel",
   "form.optional_field.add": "Add {{label}}",
   "form.optional_field.remove": "Remove {{label}}",
