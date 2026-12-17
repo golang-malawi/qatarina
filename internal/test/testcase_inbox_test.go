@@ -24,6 +24,9 @@ func TestInbox_ServerSideFiltersAndOptions(t *testing.T) {
 	if err != nil {
 		t.Fatalf("createPlan failed: %v", err)
 	}
+	if _, err := f.createRun(plan.ID, beta); err != nil {
+		t.Fatalf("createRun failed: %v", err)
+	}
 
 	var alphaCode string
 	if err := f.db.QueryRow(`SELECT code FROM test_cases WHERE id = $1`, alpha).Scan(&alphaCode); err != nil {
@@ -43,6 +46,7 @@ func TestInbox_ServerSideFiltersAndOptions(t *testing.T) {
 		want   []string
 	}{
 		{"project only", func(p *schema.InboxFilterParams) {}, []string{alpha, beta}},
+		{"not run only", func(p *schema.InboxFilterParams) { p.NotRunOnly = true }, []string{alpha}},
 		{"module", func(p *schema.InboxFilterParams) { p.Module = "Inbox Alpha" }, []string{alpha}},
 		{"search by code", func(p *schema.InboxFilterParams) { p.Search = alphaCode }, []string{alpha}},
 		{"search by module, case-insensitive", func(p *schema.InboxFilterParams) { p.Search = "inbox beta" }, []string{beta}},
@@ -140,6 +144,16 @@ func TestInbox_ServerSideFiltersAndOptions(t *testing.T) {
 	}
 	if nav.PreviousID != gamma || nav.NextID != "" || nav.Total != 2 {
 		t.Errorf("module navigation = %+v, want previous %s (skipping beta), no next, total 2", nav, gamma)
+	}
+
+	notRunOnly := base
+	notRunOnly.NotRunOnly = true
+	nav, err = svc.FindInboxNavigation(ctx, &notRunOnly, alpha, plan.ID)
+	if err != nil {
+		t.Fatalf("FindInboxNavigation (not run only) failed: %v", err)
+	}
+	if nav.PreviousID != gamma || nav.NextID != "" || nav.Total != 2 {
+		t.Errorf("not-run navigation = %+v, want previous %s, no next, total 2", nav, gamma)
 	}
 
 	// A test case that doesn't match the filters still gets a position, so the page doesn't break
