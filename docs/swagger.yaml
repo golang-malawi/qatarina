@@ -2680,6 +2680,11 @@ paths:
         name: search
         schema:
           type: string
+      - description: Only include test cases that have not been viewed
+        in: query
+        name: unreadOnly
+        schema:
+          type: boolean
       requestBody:
         content:
           application/json:

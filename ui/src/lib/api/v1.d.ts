@@ -4418,6 +4418,8 @@ export interface operations {
                 module?: string;
                 /** @description Search title, code or feature/module */
                 search?: string;
+                /** @description Only include test cases that have not been viewed */
+                unreadOnly?: boolean;
             };
             header?: never;
             path?: never;

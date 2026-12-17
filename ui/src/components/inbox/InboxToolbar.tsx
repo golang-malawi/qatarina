@@ -189,6 +189,17 @@ export function InboxToolbar({
           </NativeSelect.Field>
           <NativeSelect.Indicator />
         </NativeSelect.Root>
+        <NativeSelect.Root size="sm" w="auto" minW="36">
+          <NativeSelect.Field
+            aria-label={t("inbox.filter.read_status", "Read status")}
+            value={filters.unreadOnly ? "unread" : "all"}
+            onChange={(e) => onFiltersChange({ unreadOnly: e.target.value === "unread" })}
+          >
+            <option value="all">{t("inbox.filter.all_statuses", "All read statuses")}</option>
+            <option value="unread">{t("inbox.filter.unread", "Unread")}</option>
+          </NativeSelect.Field>
+          <NativeSelect.Indicator />
+        </NativeSelect.Root>
 
         {hasActiveInboxFilters(filters) && (
           <Button size="sm" variant="ghost" onClick={onClearFilters}>
