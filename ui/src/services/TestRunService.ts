@@ -64,6 +64,26 @@ export async function closeTestRun(testRunID: string) {
   });
 }
 
+export type UpdateTestRunPayload = {
+  result_state?: "passed" | "failed" | "pending";
+  actual_result?: string;
+  expected_result?: string;
+  notes?: string;
+  environment_id?: number;
+  is_closed?: boolean;
+};
+
+export async function updateTestRun(testRunID: string, payload: UpdateTestRunPayload) {
+  const response = await apiClient.request("post", "/v1/test-runs/{testRunID}", {
+    params: { path: { testRunID } },
+    body: payload as any,
+  });
+  if (response.error) {
+    throw new Error(response.error.detail || "Failed to update test run");
+  }
+  return response.data;
+}
+
 export type CreateTestRunPayload = {
   project_id: number;
   test_plan_id: number;

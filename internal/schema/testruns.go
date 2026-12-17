@@ -50,6 +50,16 @@ type CommitTestRunResult struct {
 	EnvironmentID int32               `json:"environment_id,omitempty"`
 }
 
+type UpdateTestRunRequest struct {
+	ResultState    *dbsqlc.TestRunState `json:"result_state,omitempty"`
+	ActualResult   *string              `json:"actual_result,omitempty"`
+	ExpectedResult *string              `json:"expected_result,omitempty"`
+	Notes          *string              `json:"notes,omitempty"`
+	EnvironmentID  *int32               `json:"environment_id,omitempty"`
+	TestedOn       *time.Time           `json:"tested_on,omitempty"`
+	IsClosed       *bool                `json:"is_closed,omitempty"`
+}
+
 // NewFoundIssuesRequest contains list of issues which basically translates to "failed test cases/runs"
 type NewFoundIssuesRequest struct {
 	// TestPlanID can be nil or 0, when this happens Tests are linked to Default Test Plan if available

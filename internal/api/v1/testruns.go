@@ -168,9 +168,38 @@ func CreateTestRun(testRunService services.TestRunService, logger logging.Logger
 //	@Failure		400			{object}	problemdetail.ProblemDetail
 //	@Failure		500			{object}	problemdetail.ProblemDetail
 //	@Router			/v1/test-runs/{testRunID} [post]
-func UpdateTestRun(testRunservice services.TestRunService, logger logging.Logger) fiber.Handler {
+func UpdateTestRun(testRunService services.TestRunService, accessService services.AccessService, logger logging.Logger) fiber.Handler {
 	return func(c *fiber.Ctx) error {
-		return problemdetail.NotImplemented(c, "failed to update TestRun")
+		testRunID := c.Params("testRunID", "")
+		request := new(schema.UpdateTestRunRequest)
+		if validationErrors, err := common.ParseBodyThenValidate(c, request); err != nil {
+			if validationErrors {
+				return problemdetail.ValidationErrors(c, "invalid test run update", err)
+			}
+			return problemdetail.BadRequest(c, "failed to parse test run update")
+		}
+
+		testRun, err := testRunService.GetOneTestRun(c.Context(), testRunID)
+		if err != nil {
+			return problemdetail.NotFound(c, "test run not found")
+		}
+		userID := authutil.GetAuthUserID(c)
+		submitter := testRun.TestedByID.Valid && int64(testRun.TestedByID.Int32) == userID
+		if testRun.AssignedToID.Valid && int64(testRun.AssignedToID.Int32) == userID {
+			submitter = true
+		}
+		if !submitter {
+			if _, err := accessService.Authorize(c.Context(), userID, int64(testRun.ProjectID), services.PermTestRunExecute); err != nil {
+				return problemdetail.Forbidden(c, "you cannot edit this test run")
+			}
+		}
+
+		updated, err := testRunService.Update(c.Context(), testRunID, request)
+		if err != nil {
+			logger.Error(loggedmodule.ApiTestRuns, "failed to update test run", "testRunID", testRunID, "error", err)
+			return problemdetail.ServerErrorProblem(c, "failed to update test run")
+		}
+		return c.JSON(schema.NewTestRunResponseFromEntity(updated))
 	}
 }
 
