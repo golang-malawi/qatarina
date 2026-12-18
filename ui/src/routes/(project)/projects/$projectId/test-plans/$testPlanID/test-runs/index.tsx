@@ -22,6 +22,8 @@ import {
   Separator,
   Stack,
   Text,
+  Textarea,
+  RadioGroup,
 } from "@chakra-ui/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useLocation } from "@tanstack/react-router";
@@ -50,6 +52,7 @@ import {
   closeTestRun,
   getTestRunAttachments,
   getTestRunsByPlan,
+  updateTestRun,
 } from "@/services/TestRunService";
 import { formatFileSize, getStoredFileUrl } from "@/lib/files";
 import { isAwaitingReview } from "@/lib/test-runs";
@@ -57,14 +60,16 @@ import { invalidateTestPlanProgress } from "@/services/TestPlanService";
 import $api from "@/lib/api/query";
 import { useTranslation } from "react-i18next";
 import { useProjectAccess } from "@/hooks/useProjectAccess";
-import { useAuth } from "@/hooks/isLoggedIn";
+import { useAuth } from "@/context/AuthContext";
 
 type TestRunItem = components["schemas"]["schema.TestRunResponse"] & {
   latest_result_id?: string;
   attachment_count?: number;
+  assigned_to_id?: number;
 };
 type TestPlanData = components["schemas"]["schema.TestPlanResponseItem"];
 type ResultFilter = "all" | "passed" | "failed" | "pending";
+type EditableResult = "passed" | "failed" | "";
 // Awaiting review: a result was recorded but the plan owner has not closed the run yet
 type ReviewFilter = "all" | "awaiting" | "reviewed";
 const RESULT_FILTERS = ["passed", "failed", "pending"] as const;
@@ -93,6 +98,7 @@ export const Route = createFileRoute(
 
 function TestPlanTestRunsPage() {
   const { t } = useTranslation();
+  const { user } = useAuth();
   const { projectId, testPlanID } = Route.useParams();
   // Closing a run takes the editor role
   const { can } = useProjectAccess(projectId);
@@ -116,6 +122,11 @@ function TestPlanTestRunsPage() {
   const [runDetailsId, setRunDetailsId] = useState<string | null>(null);
   // The run whose test case is open in the details drawer
   const [detailsRun, setDetailsRun] = useState<TestRunItem | null>(null);
+  const [editingRunId, setEditingRunId] = useState<string | null>(null);
+  const [editingStatus, setEditingStatus] = useState<EditableResult>("");
+  const [editingActual, setEditingActual] = useState("");
+  const [editingNotes, setEditingNotes] = useState("");
+  const [savingRunId, setSavingRunId] = useState<string | null>(null);
   const queryClient = useQueryClient();
   const { data: testPlan } = useTestPlanQuery(testPlanID) as {
     data: TestPlanData | undefined;
@@ -221,6 +232,36 @@ function TestPlanTestRunsPage() {
       toaster.error({ title: t("test_plans.close_run.error") });
     } finally {
       setClosingRunId(null);
+    }
+  };
+
+  const startEditing = (run: TestRunItem) => {
+    if (savingRunId !== null) return;
+    setEditingRunId(run.id ?? null);
+    const status = getResultState(run.result_state);
+    setEditingStatus(status === "failed" ? "failed" : status === "passed" ? "passed" : "");
+    setEditingActual(run.actual_result ?? "");
+    setEditingNotes(run.notes ?? "");
+  };
+
+  const handleUpdate = async (run: TestRunItem) => {
+    if (!run.id) return;
+    try {
+      setSavingRunId(run.id);
+      await updateTestRun(run.id, {
+        ...(editingStatus ? { result_state: editingStatus } : {}),
+        actual_result: editingActual,
+        notes: editingNotes,
+      });
+      toaster.success({ title: t("test_plans.runs.edit_saved") });
+      setEditingRunId((current) => current === run.id ? null : current);
+      await refetch();
+      invalidateTestPlanProgress(queryClient, testPlanID);
+    } catch (updateError) {
+      console.error("Failed to update test run", updateError);
+      toaster.error({ title: t("test_plans.runs.edit_error") });
+    } finally {
+      setSavingRunId((current) => current === run.id ? null : current);
     }
   };
 
@@ -351,6 +392,13 @@ function TestPlanTestRunsPage() {
             const runLabel =
               run.test_case_title?.trim() || `Test Run ${index + 1}`;
             const runId = run.id ?? "";
+            const submittedByCurrentUser =
+              Number(user?.user_id) > 0 &&
+              Number(run.tested_by_id) === Number(user?.user_id);
+            const assignedToCurrentUser =
+              Number(user?.user_id) > 0 &&
+              Number(run.assigned_to_id) === Number(user?.user_id);
+            const canEdit = canExecute || submittedByCurrentUser || assignedToCurrentUser;
 
             return (
               <Card.Root
@@ -410,6 +458,15 @@ function TestPlanTestRunsPage() {
                             ID: {runId}
                           </Badge>
                         )}
+                        {canEdit && savingRunId === null && editingRunId !== runId && (
+                          <Button
+                            size="xs"
+                            variant="outline"
+                            onClick={() => startEditing(run)}
+                          >
+                            {t("test_plans.runs.edit")}
+                          </Button>
+                        )}
                       </HStack>
                     </Flex>
 
@@ -436,19 +493,136 @@ function TestPlanTestRunsPage() {
                           {t("test_plans.runs.view_test_case", "View current test case")}
                         </Button>
                       )}
-                      {canExecute && !run.is_closed && runId && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          colorPalette="red"
-                          loading={closingRunId === runId}
-                          onClick={() => handleClose(runId)}
-                        >
-                          <IconX />
-                          {t("test_plans.close_run")}
-                        </Button>
-                      )}
                     </HStack>
+
+                    <Grid
+                      templateColumns={{
+                        base: "1fr",
+                        md: "repeat(2, minmax(0, 1fr))",
+                      }}
+                      gap={4}
+                    >
+                      <DetailItem label={t("test_plans.detail.executed_by")} value={run.executed_by} />
+                      <DetailItem
+                        label={t("test_plans.detail.tested_on")}
+                        value={formatHumanDateTime(run.tested_on, {
+                          fallback: t("test_plans.not_recorded"),
+                        })}
+                      />
+                      <DetailItem
+                        label={t("test_plans.detail.expected_result")}
+                        value={run.expected_result}
+                        markdown
+                      />
+                      <DetailItem
+                        label={t("test_plans.detail.actual_result")}
+                        value={run.actual_result}
+                        markdown
+                      />
+                      <DetailItem
+                        label={t("test_plans.detail.environment")}
+                        value={
+                          environments.find((e) => e.id === run.environment_id)?.name ||
+                          t("test_plans.not_available")
+                        }
+                      />
+                    </Grid>
+
+                    {run.notes?.trim() && (
+                      <DetailItem
+                        label={t("test_plans.detail.notes")}
+                        value={run.notes}
+                        markdown
+                      />
+                    )}
+
+                    <Separator />
+
+                    <AttachmentSection
+                      latestResultId={run.latest_result_id}
+                      attachmentCount={run.attachment_count}
+                    />
+
+                    {canEdit && editingRunId === runId && (
+                      <Stack
+                        gap={3}
+                        p={4}
+                        borderWidth="1px"
+                        borderColor="border.subtle"
+                        borderRadius="md"
+                      >
+                        <Text fontWeight="semibold">{t("test_plans.runs.edit")}</Text>
+                        <RadioGroup.Root
+                          value={editingStatus}
+                          onValueChange={(details) =>
+                            setEditingStatus(details.value as EditableResult)
+                          }
+                        >
+                          <HStack gap={4}>
+                            {(["passed", "failed"] as const).map((status) => (
+                              <RadioGroup.Item key={status} value={status}>
+                                <RadioGroup.ItemHiddenInput />
+                                <RadioGroup.ItemIndicator />
+                                <RadioGroup.ItemText>
+                                  {t(`test_plans.filter.${status}`)}
+                                </RadioGroup.ItemText>
+                              </RadioGroup.Item>
+                            ))}
+                          </HStack>
+                        </RadioGroup.Root>
+                        <Stack gap={1}>
+                          <Text fontSize="sm" fontWeight="medium">
+                            {t("test_plans.detail.actual_result")}
+                          </Text>
+                          <Textarea
+                            value={editingActual}
+                            onChange={(event) => setEditingActual(event.target.value)}
+                            rows={4}
+                          />
+                        </Stack>
+                        <Stack gap={1}>
+                          <Text fontSize="sm" fontWeight="medium">
+                            {t("test_plans.detail.notes")}
+                          </Text>
+                          <Textarea
+                            value={editingNotes}
+                            onChange={(event) => setEditingNotes(event.target.value)}
+                            rows={3}
+                          />
+                        </Stack>
+                        <HStack>
+                          <Button
+                            size="sm"
+                            colorPalette="brand"
+                            loading={savingRunId === runId}
+                            onClick={() => handleUpdate(run)}
+                          >
+                            {t("common.save")}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => setEditingRunId(null)}
+                          >
+                            {t("common.cancel")}
+                          </Button>
+                        </HStack>
+                      </Stack>
+                    )}
+
+                    {canExecute && !run.is_closed && runId && (
+                      <Button
+                        alignSelf="start"
+                        size="sm"
+                        variant="outline"
+                        colorPalette="red"
+                        loading={closingRunId === runId}
+                        onClick={() => handleClose(runId)}
+                      >
+                        <IconX />
+                        {t("test_plans.close_run")}
+                      </Button>
+                    )}
                   </Stack>
                 </Card.Body>
               </Card.Root>

@@ -24,6 +24,7 @@ import (
 type TestRunService interface {
 	FindAll(context.Context) ([]dbsqlc.TestRun, error)
 	DeleteByID(context.Context, string) error
+	Update(ctx context.Context, testRunID string, request *schema.UpdateTestRunRequest, grants ...TestRunUpdateGrant) (*dbsqlc.TestRun, error)
 	FindAllByProjectID(context.Context, int64) ([]dbsqlc.TestRun, error)
 	Commit(context.Context, *schema.CommitTestRunResult) (*dbsqlc.TestRun, error)
 	CommitWithResultID(context.Context, *schema.CommitTestRunResult) (*dbsqlc.TestRun, string, error)
@@ -62,7 +63,16 @@ var (
 	ErrTestCaseClosed         = errors.New("test case is closed in its plan")
 	ErrDuplicateTestRunInBulk = errors.New("duplicate test_run_id in bulk commit")
 	ErrInvalidSubmissionID    = errors.New("invalid submission_id")
+	ErrTestRunEnvironment     = errors.New("environment does not belong to the test run's project")
+	ErrTestRunGrantChanged    = errors.New("test run assignment or tester changed while the edit was in progress")
 )
+
+type TestRunUpdateGrant struct {
+	UserID               int64
+	TestedByID           int32
+	AssignedToID         int32
+	HasExecutePermission bool
+}
 
 type testRunService struct {
 	db          *sql.DB
@@ -206,6 +216,143 @@ func (t *testRunService) Create(ctx context.Context, request *schema.TestRunRequ
 // FindAll implements TestRunService.
 func (t *testRunService) FindAll(ctx context.Context) ([]dbsqlc.TestRun, error) {
 	return t.queries.ListTestRuns(ctx)
+}
+
+// Update changes execution details and records result corrections as submission
+// history. It is used after a run has already been submitted and may also reopen a run.
+func (t *testRunService) Update(ctx context.Context, testRunID string, request *schema.UpdateTestRunRequest, grants ...TestRunUpdateGrant) (*dbsqlc.TestRun, error) {
+	id, err := uuid.Parse(testRunID)
+	if err != nil {
+		return nil, fmt.Errorf("invalid test run id: %w", err)
+	}
+
+	tx, err := t.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	queries := dbsqlc.New(tx)
+	run, err := queries.GetTestRunForUpdate(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if len(grants) > 0 {
+		grant := grants[0]
+		testedByID := int32(0)
+		if run.TestedByID.Valid {
+			testedByID = run.TestedByID.Int32
+		}
+		assignedToID := int32(0)
+		if run.AssignedToID.Valid {
+			assignedToID = run.AssignedToID.Int32
+		}
+		if testedByID != grant.TestedByID || assignedToID != grant.AssignedToID {
+			return nil, ErrTestRunGrantChanged
+		}
+		if run.IsClosed.Valid && run.IsClosed.Bool && !grant.HasExecutePermission {
+			return nil, ErrTestRunClosed
+		}
+	}
+	if run.TestPlanID.Valid {
+		if err := ensureTestPlanNotLocked(ctx, queries, int64(run.TestPlanID.Int32)); err != nil {
+			return nil, err
+		}
+	}
+	if request.EnvironmentID != nil && *request.EnvironmentID != 0 {
+		env, err := queries.GetEnvironment(ctx, int32(*request.EnvironmentID))
+		if err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return nil, ErrTestRunEnvironment
+			}
+			return nil, fmt.Errorf("failed to load environment: %w", err)
+		}
+		if !env.ProjectID.Valid || env.ProjectID.Int32 != run.ProjectID {
+			return nil, ErrTestRunEnvironment
+		}
+	}
+
+	if request.ResultState != nil {
+		run.ResultState = *request.ResultState
+	}
+	if request.ActualResult != nil {
+		run.ActualResult = common.NullString(*request.ActualResult)
+	}
+	if request.ExpectedResult != nil {
+		run.ExpectedResult = common.NullString(*request.ExpectedResult)
+	}
+	if request.Notes != nil {
+		run.Notes = *request.Notes
+	}
+	if request.EnvironmentID != nil {
+		run.EnvironmentID = common.NewNullInt32(*request.EnvironmentID)
+	}
+	if request.TestedOn != nil {
+		run.TestedOn = *request.TestedOn
+	}
+	if request.IsClosed != nil {
+		run.IsClosed = common.NewNullBool(*request.IsClosed)
+	}
+	run.UpdatedAt = common.NullTime(time.Now())
+	isClosed := run.IsClosed.Valid && run.IsClosed.Bool
+	testedOn := run.TestedOn
+	if testedOn.IsZero() {
+		testedOn = time.Now()
+	}
+	_, err = tx.ExecContext(ctx, `
+		UPDATE test_runs SET
+			result_state = $1,
+			is_closed = $2,
+			notes = $3,
+			tested_on = $4,
+			actual_result = $5,
+			expected_result = $6,
+			environment_id = $7,
+			updated_at = $8
+		WHERE id = $9`,
+		run.ResultState,
+		isClosed,
+		run.Notes,
+		testedOn,
+		run.ActualResult,
+		run.ExpectedResult,
+		run.EnvironmentID,
+		time.Now(),
+		run.ID,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("failed to update test run: %w", err)
+	}
+	if len(grants) > 0 && (request.ResultState != nil || request.ActualResult != nil || request.Notes != nil) {
+		grant := grants[0]
+		executedAt := run.TestedOn
+		if executedAt.IsZero() {
+			executedAt = time.Now()
+		}
+		_, err = queries.InsertTestRunResult(ctx, dbsqlc.InsertTestRunResultParams{
+			ID:           uuid.New(),
+			TestRunID:    run.ID,
+			SubmissionID: uuid.NullUUID{UUID: uuid.New(), Valid: true},
+			Status:       run.ResultState,
+			Result:       run.ActualResult.String,
+			Notes:        common.NullString(run.Notes),
+			ExecutedBy:   common.NewNullInt32(int32(grant.UserID)),
+			ExecutedAt:   executedAt,
+			CreatedAt:    time.Now(),
+			UpdatedAt:    time.Now(),
+		})
+		if err != nil {
+			return nil, fmt.Errorf("failed to record test run correction: %w", err)
+		}
+	}
+
+	run, err = queries.GetTestRun(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return &run, nil
 }
 
 // FindAllByProjectID implements TestRunService.
