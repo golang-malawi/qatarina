@@ -119,6 +119,9 @@ function TestPlanTestRunsPage() {
       replace: true,
     });
   const [closingRunId, setClosingRunId] = useState<string | null>(null);
+  const [runDetailsId, setRunDetailsId] = useState<string | null>(null);
+  // The run whose test case is open in the details drawer
+  const [detailsRun, setDetailsRun] = useState<TestRunItem | null>(null);
   const [editingRunId, setEditingRunId] = useState<string | null>(null);
   const [editingStatus, setEditingStatus] = useState<EditableResult>("");
   const [editingActual, setEditingActual] = useState("");
@@ -466,6 +469,31 @@ function TestPlanTestRunsPage() {
                         )}
                       </HStack>
                     </Flex>
+
+                    <HStack gap={2} flexWrap="wrap">
+                      {runId && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          colorPalette="brand"
+                          onClick={() => setRunDetailsId(runId)}
+                        >
+                          <IconListDetails />
+                          {t("test_plans.runs.view_details", "View details")}
+                        </Button>
+                      )}
+                      {run.test_case_id && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          colorPalette="brand"
+                          onClick={() => setDetailsRun(run)}
+                        >
+                          <IconListDetails />
+                          {t("test_plans.runs.view_test_case", "View current test case")}
+                        </Button>
+                      )}
+                    </HStack>
 
                     <Grid
                       templateColumns={{
