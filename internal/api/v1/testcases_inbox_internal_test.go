@@ -65,3 +65,20 @@ func TestLimitInboxToVisible(t *testing.T) {
 		})
 	}
 }
+
+func TestParseInboxFiltersNotRunOnly(t *testing.T) {
+	app := fiber.New()
+	var got bool
+	app.Get("/", func(c *fiber.Ctx) error {
+		c.Locals("user", &jwt.Token{Claims: jwt.MapClaims{"UserID": float64(1)}})
+		got = parseInboxFilters(c).NotRunOnly
+		return nil
+	})
+
+	if _, err := app.Test(httptest.NewRequest("GET", "/?notRunOnly=true", nil)); err != nil {
+		t.Fatal(err)
+	}
+	if !got {
+		t.Fatal("notRunOnly query parameter was not parsed")
+	}
+}

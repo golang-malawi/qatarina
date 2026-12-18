@@ -1,9 +1,16 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   Badge,
   Box,
   Button,
   Card,
+  CloseButton,
+  Drawer,
   Flex,
   Grid,
   Heading,
@@ -11,6 +18,7 @@ import {
   Input,
   InputGroup,
   Link,
+  Portal,
   Separator,
   Stack,
   Text,
@@ -19,7 +27,13 @@ import {
 } from "@chakra-ui/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useLocation } from "@tanstack/react-router";
-import { IconSearch, IconX, IconPaperclip, IconDownload } from "@tabler/icons-react";
+import {
+  IconSearch,
+  IconX,
+  IconPaperclip,
+  IconDownload,
+  IconListDetails,
+} from "@tabler/icons-react";
 import {
   EmptyState,
   ErrorState,
@@ -28,6 +42,10 @@ import {
 import { toaster } from "@/components/ui/toaster";
 import { FilterSelect } from "@/components/ui/filter-select";
 import { MarkdownChecklist } from "@/components/MarkdownChecklist";
+import { TestCaseDetailsDrawer } from "@/components/TestCaseDetailsDrawer";
+import { findTestCaseByIdQueryOptions } from "@/data/queries/test-cases";
+import { useProjectQuery } from "@/services/ProjectService";
+import { useTestPlanQuery } from "@/services/TestPlanService";
 import type { components } from "@/lib/api/v1";
 import { formatHumanDateTime } from "@/lib/date-time";
 import {
@@ -49,6 +67,7 @@ type TestRunItem = components["schemas"]["schema.TestRunResponse"] & {
   attachment_count?: number;
   assigned_to_id?: number;
 };
+type TestPlanData = components["schemas"]["schema.TestPlanResponseItem"];
 type ResultFilter = "all" | "passed" | "failed" | "pending";
 type EditableResult = "passed" | "failed" | "";
 // Awaiting review: a result was recorded but the plan owner has not closed the run yet
@@ -106,6 +125,9 @@ function TestPlanTestRunsPage() {
   const [editingNotes, setEditingNotes] = useState("");
   const [savingRunId, setSavingRunId] = useState<string | null>(null);
   const queryClient = useQueryClient();
+  const { data: testPlan } = useTestPlanQuery(testPlanID) as {
+    data: TestPlanData | undefined;
+  };
 
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ["testRuns", testPlanID],
@@ -124,6 +146,14 @@ function TestPlanTestRunsPage() {
     const runs = data?.test_runs;
     return Array.isArray(runs) ? (runs as TestRunItem[]) : [];
   }, [data?.test_runs]);
+  const runDetails =
+    allRuns.find((run) => run.id === runDetailsId) ?? null;
+
+  useEffect(() => {
+    if (runDetailsId && !runDetails) {
+      setRunDetailsId(null);
+    }
+  }, [runDetails, runDetailsId]);
 
   const filteredRuns = useMemo(() => {
     const term = searchTerm.trim().toLowerCase();
@@ -394,7 +424,7 @@ function TestPlanTestRunsPage() {
                         )}
                       </Stack>
 
-                                            <HStack gap={2} flexWrap="wrap">
+                      <HStack gap={2} flexWrap="wrap">
                         <Badge
                           colorPalette={getResultColor(runStatus)}
                           variant="subtle"
@@ -572,7 +602,223 @@ function TestPlanTestRunsPage() {
           })}
         </Stack>
       )}
+
+      {runDetails && (
+        <TestRunDetailsDrawer
+          run={runDetails}
+          environmentName={
+            environments.find((e) => e.id === runDetails.environment_id)?.name
+          }
+          onClose={() => setRunDetailsId(null)}
+        />
+      )}
+
+      {detailsRun?.test_case_id && (
+        <RunTestCaseDetailsDrawer
+          key={`${detailsRun.id}:${detailsRun.test_case_id}`}
+          testCaseId={detailsRun.test_case_id}
+          projectId={projectId}
+          planEnvironmentName={
+            testPlan?.environment_id !== undefined
+              ? environments.find((environment) => environment.id === testPlan.environment_id)?.name
+              : undefined
+          }
+          onClose={() => setDetailsRun(null)}
+        />
+      )}
     </Box>
+  );
+}
+
+function RunTestCaseDetailsDrawer({
+  testCaseId,
+  projectId,
+  planEnvironmentName,
+  onClose,
+}: {
+  testCaseId: string;
+  projectId: string;
+  planEnvironmentName?: string;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const { user } = useAuth();
+  const viewerId = user?.user_id;
+  const {
+    data: testCase,
+    isLoading,
+    isFetching,
+    isError,
+    isFetchedAfterMount,
+  } = useQuery({
+    ...findTestCaseByIdQueryOptions(testCaseId, viewerId),
+    enabled: viewerId !== undefined,
+    refetchOnMount: "always",
+  });
+  const { data: caseProject } = useProjectQuery(
+    testCase?.project_id !== undefined ? String(testCase.project_id) : projectId,
+  );
+  const hasAuthorizedTestCase =
+    viewerId !== undefined &&
+    isFetchedAfterMount &&
+    !isFetching &&
+    !isError &&
+    testCase !== undefined;
+
+  return (
+    <TestCaseDetailsDrawer
+      testCase={hasAuthorizedTestCase ? testCase : undefined}
+      isLoading={isLoading || isFetching || viewerId === undefined}
+      isError={isError || (isFetchedAfterMount && !testCase)}
+      projectName={
+        testCase?.project_id !== undefined && caseProject?.id === testCase.project_id
+          ? caseProject.title
+          : undefined
+      }
+      environmentName={planEnvironmentName}
+      environmentLabel={t("test_plans.detail.plan_environment", "Plan Environment")}
+      showEnvironmentWhenUnavailable={false}
+      expectedResultUnavailable
+      isCurrentTestCase
+      onClose={onClose}
+    />
+  );
+}
+
+function TestRunDetailsDrawer({
+  run,
+  environmentName,
+  onClose,
+}: {
+  run: TestRunItem;
+  environmentName?: string;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const runStatus = getResultState(run.result_state);
+
+  return (
+    <Drawer.Root
+      open
+      onOpenChange={(details) => {
+        if (!details.open) onClose();
+      }}
+      placement="end"
+      size="md"
+    >
+      <Portal>
+        <Drawer.Backdrop />
+        <Drawer.Positioner>
+          <Drawer.Content
+            bg="bg.panel"
+            color="fg"
+            borderLeft="1px solid"
+            borderColor="border"
+            h="full"
+            boxShadow="xl"
+            display="flex"
+            flexDirection="column"
+          >
+            <Drawer.Header px={6} pt={6} pb={2}>
+              <Flex justify="space-between" align="center" w="full">
+                <Drawer.Title fontSize="sm" fontWeight="semibold">
+                  {t("test_plans.runs.details_title", "Test Run Details")}
+                </Drawer.Title>
+                <Drawer.CloseTrigger asChild>
+                  <CloseButton
+                    size="sm"
+                    aria-label={t("common.close", "Close")}
+                  />
+                </Drawer.CloseTrigger>
+              </Flex>
+            </Drawer.Header>
+            <Drawer.Body
+              px={6}
+              py={4}
+              display="flex"
+              flexDirection="column"
+              gap={4}
+            >
+              <Box>
+                <Text fontWeight="semibold" fontSize="md" color="fg.heading">
+                  {run.test_case_title || t("test_plans.runs.title", "Test Run")}
+                </Text>
+                {run.code && (
+                  <Text fontSize="sm" color="fg.subtle">
+                    {run.code}
+                  </Text>
+                )}
+              </Box>
+
+              <Flex gap={2} wrap="wrap">
+                <Badge colorPalette={getResultColor(runStatus)} variant="subtle">
+                  {runStatus.toUpperCase()}
+                </Badge>
+                <Badge colorPalette={run.is_closed ? "gray" : "orange"} variant="subtle">
+                  {run.is_closed
+                    ? t("test_plans.runs.reviewed")
+                    : isAwaitingReview(run)
+                      ? t("test_plans.runs.awaiting_review")
+                      : t("test_plans.runs.open")}
+                </Badge>
+                {run.id && (
+                  <Badge colorPalette="blue" variant="outline">
+                    ID: {run.id}
+                  </Badge>
+                )}
+              </Flex>
+
+              <Separator />
+
+              <Grid
+                templateColumns={{ base: "1fr", md: "repeat(2, minmax(0, 1fr))" }}
+                gap={4}
+              >
+                <DetailItem label={t("test_plans.detail.executed_by")} value={run.executed_by} />
+                <DetailItem
+                  label={t("test_plans.detail.tested_on")}
+                  value={formatHumanDateTime(run.tested_on, {
+                    fallback: t("test_plans.not_recorded"),
+                  })}
+                />
+                <DetailItem
+                  label={t("test_plans.detail.expected_result")}
+                  value={run.expected_result}
+                  markdown
+                />
+                <DetailItem
+                  label={t("test_plans.detail.actual_result")}
+                  value={run.actual_result}
+                  markdown
+                />
+                <DetailItem
+                  label={t("test_plans.detail.run_environment", "Run Environment")}
+                  value={environmentName || t("test_plans.not_available")}
+                />
+              </Grid>
+
+              <Separator />
+
+              <Stack gap={2}>
+                <Text fontSize="xs" color="fg.subtle">
+                  {t("test_plans.detail.notes")}
+                </Text>
+                {run.notes?.trim() ? (
+                  <MarkdownChecklist markdown={run.notes.trim()} />
+                ) : (
+                  <Text color="fg.default">{t("test_plans.no_notes")}</Text>
+                )}
+              </Stack>
+
+              <AttachmentSection
+                latestResultId={run.latest_result_id}
+                attachmentCount={run.attachment_count}
+              />
+            </Drawer.Body>
+          </Drawer.Content>
+        </Drawer.Positioner>
+      </Portal>
+    </Drawer.Root>
   );
 }
 

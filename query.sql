@@ -375,6 +375,10 @@ WHERE pc.assigned_to_id = sqlc.arg(user_id)
     )
     AND tp.is_complete IS NOT TRUE
   ))
+  AND (NOT sqlc.arg(not_run_only)::bool OR NOT EXISTS (
+    SELECT 1 FROM test_runs tr
+    WHERE tr.test_case_id = pc.test_case_id AND tr.test_plan_id = pc.test_plan_id
+  ))
   AND (sqlc.arg(projects)::int[] IS NULL OR tc.project_id = ANY(sqlc.arg(projects)::int[]))
   AND (sqlc.arg(environment_id)::int = 0 OR tp.environment_id = sqlc.arg(environment_id)::int)
   AND (sqlc.arg(filter_test_plan_id)::bigint = 0 OR pc.test_plan_id = sqlc.arg(filter_test_plan_id)::bigint)
@@ -494,6 +498,10 @@ WITH inbox AS (
           )
           AND tp.is_complete IS NOT TRUE
         ))
+        AND (NOT sqlc.arg(not_run_only)::bool OR NOT EXISTS (
+          SELECT 1 FROM test_runs tr
+          WHERE tr.test_case_id = pc.test_case_id AND tr.test_plan_id = pc.test_plan_id
+        ))
         AND (sqlc.arg(projects)::int[] IS NULL OR tc.project_id = ANY(sqlc.arg(projects)::int[]))
         AND (sqlc.arg(environment_id)::int = 0 OR tp.environment_id = sqlc.arg(environment_id)::int)
         AND (sqlc.arg(filter_test_plan_id)::bigint = 0 OR pc.test_plan_id = sqlc.arg(filter_test_plan_id)::bigint)
@@ -544,6 +552,10 @@ WHERE pc.assigned_to_id = sqlc.arg(user_id)
       WHERE tr.test_case_id = pc.test_case_id AND tr.test_plan_id = pc.test_plan_id AND tr.is_closed
     )
     AND tp.is_complete IS NOT TRUE
+  ))
+  AND (NOT sqlc.arg(not_run_only)::bool OR NOT EXISTS (
+    SELECT 1 FROM test_runs tr
+    WHERE tr.test_case_id = pc.test_case_id AND tr.test_plan_id = pc.test_plan_id
   ))
   AND (sqlc.arg(projects)::int[] IS NULL OR tc.project_id = ANY(sqlc.arg(projects)::int[]))
   AND (sqlc.arg(environment_id)::int = 0 OR tp.environment_id = sqlc.arg(environment_id)::int)
@@ -1861,10 +1873,13 @@ ORDER BY o.is_personal DESC, o.name;
 -- name: ListAllOrgsWithCounts :many
 SELECT o.id, o.name, o.address, o.country, o.github_url, o.website_url, o.created_by_id,
        o.created_at, o.updated_at, o.is_personal,
+       COALESCE(r.id, 0)::int AS role_id, COALESCE(r.name, '')::text AS role_name,
        (SELECT COUNT(*) FROM org_members mm WHERE mm.org_id = o.id AND mm.removed_at IS NULL) AS member_count,
        (SELECT COUNT(*) FROM projects p WHERE p.org_id = o.id) AS project_count
 FROM orgs o
-ORDER BY o.is_personal, o.name;
+LEFT JOIN org_members m ON m.org_id = o.id AND m.user_id = sqlc.arg(user_id) AND m.removed_at IS NULL
+LEFT JOIN org_roles r ON r.id = m.role_id
+ORDER BY o.is_personal DESC, o.name;
 
 -- name: GetOrgDetails :one
 SELECT o.id, o.name, o.address, o.country, o.github_url, o.website_url, o.created_by_id,
