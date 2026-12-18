@@ -1,4 +1,4 @@
-import { useForm } from "@tanstack/react-form";
+import { useForm, type StandardSchemaV1 } from "@tanstack/react-form";
 import { z } from "zod";
 import { ReactNode, ChangeEvent, lazy, Suspense, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -116,8 +116,8 @@ export function DynamicForm<T extends z.ZodTypeAny>({
   const form = useForm({
     defaultValues: defaultValues || {},
     validators: {
-      onBlur: schema,
-      onSubmit: schema,
+      onBlur: schema as StandardSchemaV1<z.infer<T>>,
+      onSubmit: schema as StandardSchemaV1<z.infer<T>>,
     },
     onSubmit: async ({ value }) => {
       await onSubmit(value as z.infer<T>);
