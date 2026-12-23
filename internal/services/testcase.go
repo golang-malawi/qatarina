@@ -721,6 +721,7 @@ func (t *testCaseServiceImpl) FindAllAssignedToUser(ctx context.Context, params 
 		FilterTestPlanID: params.TestPlanID,
 		Module:           params.Module,
 		Search:           params.Search,
+		UnreadOnly:       params.UnreadOnly,
 	})
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -770,6 +771,7 @@ func (t *testCaseServiceImpl) FindAllAssignedToUser(ctx context.Context, params 
 		FilterTestPlanID: params.TestPlanID,
 		Module:           params.Module,
 		Search:           params.Search,
+		UnreadOnly:       params.UnreadOnly,
 	})
 	if err != nil {
 		return res, 0, err
@@ -827,6 +829,7 @@ func (t *testCaseServiceImpl) FindInboxNavigation(ctx context.Context, params *s
 		FilterTestPlanID: params.TestPlanID,
 		Module:           params.Module,
 		Search:           params.Search,
+		UnreadOnly:       params.UnreadOnly,
 	})
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {

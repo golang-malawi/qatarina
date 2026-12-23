@@ -383,6 +383,7 @@ WHERE pc.assigned_to_id = sqlc.arg(user_id)
   AND (sqlc.arg(environment_id)::int = 0 OR tp.environment_id = sqlc.arg(environment_id)::int)
   AND (sqlc.arg(filter_test_plan_id)::bigint = 0 OR pc.test_plan_id = sqlc.arg(filter_test_plan_id)::bigint)
   AND (sqlc.arg(module)::text = '' OR tc.feature_or_module = sqlc.arg(module)::text)
+  AND (NOT sqlc.arg(unread_only)::bool OR pc.viewed_at IS NULL)
   AND (
     sqlc.arg(search)::text = ''
     OR tc.title ILIKE '%' || sqlc.arg(search)::text || '%'
@@ -506,6 +507,7 @@ WITH inbox AS (
         AND (sqlc.arg(environment_id)::int = 0 OR tp.environment_id = sqlc.arg(environment_id)::int)
         AND (sqlc.arg(filter_test_plan_id)::bigint = 0 OR pc.test_plan_id = sqlc.arg(filter_test_plan_id)::bigint)
         AND (sqlc.arg(module)::text = '' OR tc.feature_or_module = sqlc.arg(module)::text)
+        AND (NOT sqlc.arg(unread_only)::bool OR pc.viewed_at IS NULL)
         AND (
           sqlc.arg(search)::text = ''
           OR tc.title ILIKE '%' || sqlc.arg(search)::text || '%'
@@ -561,6 +563,7 @@ WHERE pc.assigned_to_id = sqlc.arg(user_id)
   AND (sqlc.arg(environment_id)::int = 0 OR tp.environment_id = sqlc.arg(environment_id)::int)
   AND (sqlc.arg(filter_test_plan_id)::bigint = 0 OR pc.test_plan_id = sqlc.arg(filter_test_plan_id)::bigint)
   AND (sqlc.arg(module)::text = '' OR tc.feature_or_module = sqlc.arg(module)::text)
+  AND (NOT sqlc.arg(unread_only)::bool OR pc.viewed_at IS NULL)
   AND (
     sqlc.arg(search)::text = ''
     OR tc.title ILIKE '%' || sqlc.arg(search)::text || '%'

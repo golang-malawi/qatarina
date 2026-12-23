@@ -7458,11 +7458,12 @@ WHERE pc.assigned_to_id = $1
   AND ($5::int = 0 OR tp.environment_id = $5::int)
   AND ($6::bigint = 0 OR pc.test_plan_id = $6::bigint)
   AND ($7::text = '' OR tc.feature_or_module = $7::text)
+  AND (NOT $8::bool OR pc.viewed_at IS NULL)
   AND (
-    $8::text = ''
-    OR tc.title ILIKE '%' || $8::text || '%'
-    OR tc.code ILIKE '%' || $8::text || '%'
-    OR tc.feature_or_module ILIKE '%' || $8::text || '%'
+    $9::text = ''
+    OR tc.title ILIKE '%' || $9::text || '%'
+    OR tc.code ILIKE '%' || $9::text || '%'
+    OR tc.feature_or_module ILIKE '%' || $9::text || '%'
   )
 `
 
@@ -7474,6 +7475,7 @@ type TestCaseCountByAssignedUserParams struct {
 	EnvironmentID    int32
 	FilterTestPlanID int64
 	Module           string
+	UnreadOnly       bool
 	Search           string
 }
 
@@ -7487,6 +7489,7 @@ func (q *Queries) TestCaseCountByAssignedUser(ctx context.Context, arg TestCaseC
 		arg.EnvironmentID,
 		arg.FilterTestPlanID,
 		arg.Module,
+		arg.UnreadOnly,
 		arg.Search,
 	)
 	var count int64
@@ -7778,11 +7781,12 @@ WITH inbox AS (
         AND ($7::int = 0 OR tp.environment_id = $7::int)
         AND ($8::bigint = 0 OR pc.test_plan_id = $8::bigint)
         AND ($9::text = '' OR tc.feature_or_module = $9::text)
+        AND (NOT $10::bool OR pc.viewed_at IS NULL)
         AND (
-          $10::text = ''
-          OR tc.title ILIKE '%' || $10::text || '%'
-          OR tc.code ILIKE '%' || $10::text || '%'
-          OR tc.feature_or_module ILIKE '%' || $10::text || '%'
+          $11::text = ''
+          OR tc.title ILIKE '%' || $11::text || '%'
+          OR tc.code ILIKE '%' || $11::text || '%'
+          OR tc.feature_or_module ILIKE '%' || $11::text || '%'
         )
       )
     )
@@ -7822,6 +7826,7 @@ type TestCaseInboxNavigationParams struct {
 	EnvironmentID    int32
 	FilterTestPlanID int64
 	Module           string
+	UnreadOnly       bool
 	Search           string
 }
 
@@ -7849,6 +7854,7 @@ func (q *Queries) TestCaseInboxNavigation(ctx context.Context, arg TestCaseInbox
 		arg.EnvironmentID,
 		arg.FilterTestPlanID,
 		arg.Module,
+		arg.UnreadOnly,
 		arg.Search,
 	)
 	var i TestCaseInboxNavigationRow
@@ -7914,14 +7920,15 @@ WHERE pc.assigned_to_id = $1
   AND ($5::int = 0 OR tp.environment_id = $5::int)
   AND ($6::bigint = 0 OR pc.test_plan_id = $6::bigint)
   AND ($7::text = '' OR tc.feature_or_module = $7::text)
+  AND (NOT $8::bool OR pc.viewed_at IS NULL)
   AND (
-    $8::text = ''
-    OR tc.title ILIKE '%' || $8::text || '%'
-    OR tc.code ILIKE '%' || $8::text || '%'
-    OR tc.feature_or_module ILIKE '%' || $8::text || '%'
+    $9::text = ''
+    OR tc.title ILIKE '%' || $9::text || '%'
+    OR tc.code ILIKE '%' || $9::text || '%'
+    OR tc.feature_or_module ILIKE '%' || $9::text || '%'
   )
 ORDER BY pc.test_plan_id DESC, tc.created_at DESC, tc.id DESC
-LIMIT $10::int OFFSET $9::int
+LIMIT $11::int OFFSET $10::int
 `
 
 type TestCaseListByAssignedUserParams struct {
@@ -7932,6 +7939,7 @@ type TestCaseListByAssignedUserParams struct {
 	EnvironmentID    int32
 	FilterTestPlanID int64
 	Module           string
+	UnreadOnly       bool
 	Search           string
 	RowOffset        int32
 	RowLimit         int32
@@ -7977,6 +7985,7 @@ func (q *Queries) TestCaseListByAssignedUser(ctx context.Context, arg TestCaseLi
 		arg.EnvironmentID,
 		arg.FilterTestPlanID,
 		arg.Module,
+		arg.UnreadOnly,
 		arg.Search,
 		arg.RowOffset,
 		arg.RowLimit,

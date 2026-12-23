@@ -57,6 +57,7 @@ export const findTestCaseInboxQueryOptions = (
 // Filters for the inbox list, applied by the server so they cover the whole inbox
 export type InboxFilters = {
   includeClosed: boolean;
+  unreadOnly: boolean;
   notRunOnly: boolean;
   search: string;
   projectId: string;
@@ -67,6 +68,7 @@ export type InboxFilters = {
 
 export const emptyInboxFilters: InboxFilters = {
   includeClosed: false,
+  unreadOnly: false,
   notRunOnly: false,
   search: "",
   projectId: "",
@@ -82,8 +84,9 @@ export function hasActiveInboxFilters(filters: InboxFilters) {
       filters.environmentId ||
       filters.testPlanId ||
       filters.module ||
-      filters.notRunOnly ||
-      filters.includeClosed,
+      filters.includeClosed ||
+      filters.unreadOnly ||
+      filters.notRunOnly,
   );
 }
 

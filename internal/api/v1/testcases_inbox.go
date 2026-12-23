@@ -38,6 +38,7 @@ func parseInboxFilters(ctx *fiber.Ctx) *schema.InboxFilterParams {
 		TestPlanID:    int64(ctx.QueryInt("testPlanFilter", 0)),
 		Module:        strings.TrimSpace(ctx.Query("module", "")),
 		Search:        strings.TrimSpace(ctx.Query("search", "")),
+		UnreadOnly:    ctx.QueryBool("unreadOnly", false),
 	}
 }
 
@@ -84,6 +85,7 @@ func limitInboxToVisible(ctx *fiber.Ctx, accessService services.AccessService, p
 //	@Param          testPlanFilter  query   int     false   "Test Plan ID to filter by"
 //	@Param          module          query   string  false   "Feature or module name to filter by"
 //	@Param          search          query   string  false   "Search title, code or feature/module"
+//	@Param          unreadOnly      query   bool    false   "Only include test cases that have not been viewed"
 //	@Success        200         {object}    schema.AssignedTestCaseListResponse
 //	@Failure        400         {object}    problemdetail.ProblemDetail
 //	@Failure        500         {object}    problemdetail.ProblemDetail
@@ -232,6 +234,7 @@ func GetAssignedTestCase(testCasesService services.TestCaseService, logger loggi
 //	@Param          testPlanFilter  query   int     false   "Test Plan ID to filter by"
 //	@Param          module          query   string  false   "Feature or module name to filter by"
 //	@Param          search          query   string  false   "Search title, code or feature/module"
+//	@Param          unreadOnly      query   bool    false   "Only include test cases that have not been viewed"
 //	@Success        200         {object}    schema.InboxNavigationResponse
 //	@Failure        400         {object}    problemdetail.ProblemDetail
 //	@Failure        404         {object}    problemdetail.ProblemDetail
