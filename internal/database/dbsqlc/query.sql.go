@@ -4165,10 +4165,13 @@ func (q *Queries) LinkCommentAttachments(ctx context.Context, arg LinkCommentAtt
 const listAllOrgsWithCounts = `-- name: ListAllOrgsWithCounts :many
 SELECT o.id, o.name, o.address, o.country, o.github_url, o.website_url, o.created_by_id,
        o.created_at, o.updated_at, o.is_personal,
+       COALESCE(r.id, 0)::int AS role_id, COALESCE(r.name, '')::text AS role_name,
        (SELECT COUNT(*) FROM org_members mm WHERE mm.org_id = o.id AND mm.removed_at IS NULL) AS member_count,
        (SELECT COUNT(*) FROM projects p WHERE p.org_id = o.id) AS project_count
 FROM orgs o
-ORDER BY o.is_personal, o.name
+LEFT JOIN org_members m ON m.org_id = o.id AND m.user_id = $1 AND m.removed_at IS NULL
+LEFT JOIN org_roles r ON r.id = m.role_id
+ORDER BY o.is_personal DESC, o.name
 `
 
 type ListAllOrgsWithCountsRow struct {
@@ -4182,12 +4185,14 @@ type ListAllOrgsWithCountsRow struct {
 	CreatedAt    time.Time
 	UpdatedAt    sql.NullTime
 	IsPersonal   bool
+	RoleID       int32
+	RoleName     string
 	MemberCount  int64
 	ProjectCount int64
 }
 
-func (q *Queries) ListAllOrgsWithCounts(ctx context.Context) ([]ListAllOrgsWithCountsRow, error) {
-	rows, err := q.db.QueryContext(ctx, listAllOrgsWithCounts)
+func (q *Queries) ListAllOrgsWithCounts(ctx context.Context, userID int32) ([]ListAllOrgsWithCountsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listAllOrgsWithCounts, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -4206,6 +4211,8 @@ func (q *Queries) ListAllOrgsWithCounts(ctx context.Context) ([]ListAllOrgsWithC
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.IsPersonal,
+			&i.RoleID,
+			&i.RoleName,
 			&i.MemberCount,
 			&i.ProjectCount,
 		); err != nil {
@@ -7421,6 +7428,14 @@ WHERE pc.assigned_to_id = $1
   AND ($5::bigint = 0 OR pc.test_plan_id = $5::bigint)
   AND ($6::text = '' OR tc.feature_or_module = $6::text)
   AND (NOT $7::bool OR pc.viewed_at IS NULL)
+  AND (NOT $3::bool OR NOT EXISTS (
+    SELECT 1 FROM test_runs tr
+    WHERE tr.test_case_id = pc.test_case_id AND tr.test_plan_id = pc.test_plan_id
+  ))
+  AND ($4::int[] IS NULL OR tc.project_id = ANY($4::int[]))
+  AND ($5::int = 0 OR tp.environment_id = $5::int)
+  AND ($6::bigint = 0 OR pc.test_plan_id = $6::bigint)
+  AND ($7::text = '' OR tc.feature_or_module = $7::text)
   AND (
     $8::text = ''
     OR tc.title ILIKE '%' || $8::text || '%'
@@ -7432,6 +7447,7 @@ WHERE pc.assigned_to_id = $1
 type TestCaseCountByAssignedUserParams struct {
 	UserID           int64
 	IncludeClosed    bool
+	NotRunOnly       bool
 	Projects         []int32
 	EnvironmentID    int32
 	FilterTestPlanID int64
@@ -7445,6 +7461,7 @@ func (q *Queries) TestCaseCountByAssignedUser(ctx context.Context, arg TestCaseC
 	row := q.db.QueryRowContext(ctx, testCaseCountByAssignedUser,
 		arg.UserID,
 		arg.IncludeClosed,
+		arg.NotRunOnly,
 		pq.Array(arg.Projects),
 		arg.EnvironmentID,
 		arg.FilterTestPlanID,
@@ -7738,6 +7755,14 @@ WITH inbox AS (
         AND ($7::bigint = 0 OR pc.test_plan_id = $7::bigint)
         AND ($8::text = '' OR tc.feature_or_module = $8::text)
         AND (NOT $9::bool OR pc.viewed_at IS NULL)
+        AND (NOT $5::bool OR NOT EXISTS (
+          SELECT 1 FROM test_runs tr
+          WHERE tr.test_case_id = pc.test_case_id AND tr.test_plan_id = pc.test_plan_id
+        ))
+        AND ($6::int[] IS NULL OR tc.project_id = ANY($6::int[]))
+        AND ($7::int = 0 OR tp.environment_id = $7::int)
+        AND ($8::bigint = 0 OR pc.test_plan_id = $8::bigint)
+        AND ($9::text = '' OR tc.feature_or_module = $9::text)
         AND (
           $10::text = ''
           OR tc.title ILIKE '%' || $10::text || '%'
@@ -7777,6 +7802,7 @@ type TestCaseInboxNavigationParams struct {
 	TestPlanID       int64
 	UserID           int64
 	IncludeClosed    bool
+	NotRunOnly       bool
 	Projects         []int32
 	EnvironmentID    int32
 	FilterTestPlanID int64
@@ -7804,6 +7830,7 @@ func (q *Queries) TestCaseInboxNavigation(ctx context.Context, arg TestCaseInbox
 		arg.TestPlanID,
 		arg.UserID,
 		arg.IncludeClosed,
+		arg.NotRunOnly,
 		pq.Array(arg.Projects),
 		arg.EnvironmentID,
 		arg.FilterTestPlanID,
@@ -7871,6 +7898,14 @@ WHERE pc.assigned_to_id = $1
   AND ($5::bigint = 0 OR pc.test_plan_id = $5::bigint)
   AND ($6::text = '' OR tc.feature_or_module = $6::text)
   AND (NOT $7::bool OR pc.viewed_at IS NULL)
+  AND (NOT $3::bool OR NOT EXISTS (
+    SELECT 1 FROM test_runs tr
+    WHERE tr.test_case_id = pc.test_case_id AND tr.test_plan_id = pc.test_plan_id
+  ))
+  AND ($4::int[] IS NULL OR tc.project_id = ANY($4::int[]))
+  AND ($5::int = 0 OR tp.environment_id = $5::int)
+  AND ($6::bigint = 0 OR pc.test_plan_id = $6::bigint)
+  AND ($7::text = '' OR tc.feature_or_module = $7::text)
   AND (
     $8::text = ''
     OR tc.title ILIKE '%' || $8::text || '%'
@@ -7884,6 +7919,7 @@ LIMIT $10::int OFFSET $9::int
 type TestCaseListByAssignedUserParams struct {
 	UserID           int64
 	IncludeClosed    bool
+	NotRunOnly       bool
 	Projects         []int32
 	EnvironmentID    int32
 	FilterTestPlanID int64
@@ -7929,6 +7965,7 @@ func (q *Queries) TestCaseListByAssignedUser(ctx context.Context, arg TestCaseLi
 	rows, err := q.db.QueryContext(ctx, testCaseListByAssignedUser,
 		arg.UserID,
 		arg.IncludeClosed,
+		arg.NotRunOnly,
 		pq.Array(arg.Projects),
 		arg.EnvironmentID,
 		arg.FilterTestPlanID,

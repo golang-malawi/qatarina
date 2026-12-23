@@ -5,6 +5,7 @@ type InboxFilterParams struct {
 	PageSize      int     `json:"page_size"`
 	Page          int     `json:"page"`
 	IncludeClosed bool    `json:"include_closed"`
+	NotRunOnly    bool    `json:"not_run_only"`
 	Projects      []int32 `json:"projects"`       // Projects to filter by
 	EnvironmentID int32   `json:"environment_id"` // 0 means any environment
 	TestPlanID    int64   `json:"test_plan_id"`   // 0 means any test plan

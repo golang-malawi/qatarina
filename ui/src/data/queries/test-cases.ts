@@ -14,6 +14,7 @@ import { getStoredUser } from "@/context/UserStorage";
 type AssignedTestCaseListResponse =
   components["schemas"]["schema.AssignedTestCaseListResponse"];
 type AssignedTestCase = components["schemas"]["schema.AssignedTestCase"];
+type TestCaseResponse = components["schemas"]["schema.TestCaseResponse"];
 type InboxNavigationResponse =
   components["schemas"]["schema.InboxNavigationResponse"];
 type InboxFilterOptionsResponse =
@@ -57,6 +58,7 @@ export const findTestCaseInboxQueryOptions = (
 export type InboxFilters = {
   includeClosed: boolean;
   unreadOnly: boolean;
+  notRunOnly: boolean;
   search: string;
   projectId: string;
   environmentId: string;
@@ -67,6 +69,7 @@ export type InboxFilters = {
 export const emptyInboxFilters: InboxFilters = {
   includeClosed: false,
   unreadOnly: false,
+  notRunOnly: false,
   search: "",
   projectId: "",
   environmentId: "",
@@ -82,7 +85,8 @@ export function hasActiveInboxFilters(filters: InboxFilters) {
       filters.testPlanId ||
       filters.module ||
       filters.includeClosed ||
-      filters.unreadOnly,
+      filters.unreadOnly ||
+      filters.notRunOnly,
   );
 }
 
@@ -182,12 +186,15 @@ export const findInboxNavigationQueryOptions = (
     },
   });
 
-export const findTestCaseByIdQueryOptions = (id: string) =>
+export const findTestCaseByIdQueryOptions = (id: string, viewerId?: number) =>
   queryOptions({
-    queryKey: ["projectTestCases", id],
-    queryFn: async (): Promise<AssignedTestCase> => {
+    queryKey: ["projectTestCases", id, viewerId],
+    queryFn: async (): Promise<TestCaseResponse> => {
       const res = await getTestCaseById(id);
-      return (res?.data ?? res) as AssignedTestCase;
+      if (!res.response.ok) {
+        throw new Error(`Failed to fetch test case ${id} (${res.response.status})`);
+      }
+      return (res?.data ?? res) as TestCaseResponse;
     },
   });
 

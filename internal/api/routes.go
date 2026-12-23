@@ -221,7 +221,7 @@ func (api *API) routes() {
 		testRunsV1.Get("/query", can(view, inQuery(services.ResourceProject, "q")), apiv1.SearchTestRuns(api.TestRunsService, api.logger))
 		testRunsV1.Post("/bulk/commit", can(services.PermTestRunExecute, inBodyArray(services.ResourceTestRun, "test_results", "test_run_id")), apiv1.CommitBulkTestRun(api.TestRunsService, api.logger))
 		testRunsV1.Get("/:testRunID", can(view, testRun), apiv1.GetOneTestRun(api.TestRunsService, api.logger))
-		testRunsV1.Post("/:testRunID", can(services.PermTestRunExecute, testRun), apiv1.UpdateTestRun(api.TestRunsService, api.logger))
+		testRunsV1.Post("/:testRunID", can(view, testRun), apiv1.UpdateTestRun(api.TestRunsService, api.AccessService, api.logger))
 		testRunsV1.Post("/:testRunID/commit", can(services.PermTestRunExecute, testRun), apiv1.CommitTestRun(api.TestRunsService, api.logger))
 		testRunsV1.Post("/:testRunID/feedback", can(services.PermTestRunExecute, testRun), apiv1.RecordTestRunFeedback(api.TestRunsService, api.logger))
 		testRunsV1.Post("/:testRunID/execute", can(services.PermTestRunExecute, testRun), apiv1.ExecuteTestRun(api.TestRunsService, api.TestCasesService, api.logger, api.Config))

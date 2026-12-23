@@ -50,6 +50,16 @@ type CommitTestRunResult struct {
 	EnvironmentID int32               `json:"environment_id,omitempty"`
 }
 
+type UpdateTestRunRequest struct {
+	ResultState    *dbsqlc.TestRunState `json:"result_state,omitempty"`
+	ActualResult   *string              `json:"actual_result,omitempty"`
+	ExpectedResult *string              `json:"expected_result,omitempty"`
+	Notes          *string              `json:"notes,omitempty"`
+	EnvironmentID  *int32               `json:"environment_id,omitempty"`
+	TestedOn       *time.Time           `json:"tested_on,omitempty"`
+	IsClosed       *bool                `json:"is_closed,omitempty"`
+}
+
 // NewFoundIssuesRequest contains list of issues which basically translates to "failed test cases/runs"
 type NewFoundIssuesRequest struct {
 	// TestPlanID can be nil or 0, when this happens Tests are linked to Default Test Plan if available
@@ -114,6 +124,7 @@ type TestRunResponse struct {
 	TestPlanID      int64  `json:"test_plan_id"`
 	TestCaseID      string `json:"test_case_id"`
 	TestedByID      int32  `json:"tested_by_id"`
+	AssignedToID    int32  `json:"assigned_to_id,omitempty"`
 	Code            string `json:"code"`
 	ResultState     string `json:"result_state"`
 	IsClosed        bool   `json:"is_closed"`
@@ -135,6 +146,7 @@ func NewTestRunResponseFromRow(tr dbsqlc.ListTestRunsByPlanRow) TestRunResponse 
 		TestPlanID:      int64(tr.TestPlanID.Int32),
 		TestCaseID:      tr.TestCaseID.String(),
 		TestedByID:      tr.TestedByID.Int32,
+		AssignedToID:    tr.AssignedToID.Int32,
 		Code:            tr.Code,
 		ResultState:     string(tr.ResultState),
 		IsClosed:        tr.IsClosed.Valid && tr.IsClosed.Bool,
@@ -157,6 +169,7 @@ func NewTestRunResponseFromEntity(tr *dbsqlc.TestRun) TestRunResponse {
 		TestPlanID:     int64(tr.TestPlanID.Int32),
 		TestCaseID:     tr.TestCaseID.String(),
 		TestedByID:     tr.TestedByID.Int32,
+		AssignedToID:   tr.AssignedToID.Int32,
 		Code:           tr.Code,
 		ResultState:    string(tr.ResultState),
 		IsClosed:       tr.IsClosed.Valid && tr.IsClosed.Bool,

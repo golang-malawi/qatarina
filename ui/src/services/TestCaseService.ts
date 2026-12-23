@@ -52,6 +52,7 @@ export async function getTestCases() {
 type InboxFilterParams = {
   includeClosed?: boolean;
   unreadOnly?: boolean;
+  notRunOnly?: boolean;
   search?: string;
   projectId?: string;
   environmentId?: string;
@@ -64,6 +65,7 @@ function inboxFilterQuery(params?: InboxFilterParams) {
   return {
     includeClosed: params?.includeClosed ?? false,
     unreadOnly: params?.unreadOnly ?? false,
+    notRunOnly: params?.notRunOnly ?? false,
     search: params?.search || undefined,
     projects: params?.projectId || undefined,
     environmentID: params?.environmentId ? Number(params.environmentId) : undefined,

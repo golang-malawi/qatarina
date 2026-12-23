@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import {
   Badge,
   Button,
+  Checkbox,
   Flex,
   Group,
   Heading,
@@ -177,6 +178,15 @@ export function InboxToolbar({
             onChange={(module) => onFiltersChange({ module })}
           />
         )}
+        <Checkbox.Root
+          checked={filters.notRunOnly}
+          onCheckedChange={({ checked }) => onFiltersChange({ notRunOnly: checked === true })}
+          size="sm"
+        >
+          <Checkbox.HiddenInput />
+          <Checkbox.Control />
+          <Checkbox.Label>{t("inbox.filter.not_run_only", "Not run yet")}</Checkbox.Label>
+        </Checkbox.Root>
         <NativeSelect.Root size="sm" w="auto" minW="36">
           <NativeSelect.Field
             aria-label={t("inbox.filter.status", "Status")}

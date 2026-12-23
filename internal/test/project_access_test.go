@@ -137,6 +137,38 @@ func isRuleError(err error) bool {
 	return errors.As(err, &ruleErr)
 }
 
+func TestSuperAdminOrgListPreservesMembership(t *testing.T) {
+	f := newAccessFixture(t)
+	owner, superAdmin := f.newUser(t), f.newSuperAdmin(t)
+	memberOrg := f.newOrg(t, owner)
+	foreignOrg := f.newOrg(t, owner)
+	f.addMember(t, owner, memberOrg, superAdmin, services.RoleKeyEditor)
+
+	orgs, err := f.orgs.ListForUser(context.Background(), superAdmin)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var memberOrgFound, foreignOrgFound bool
+	for _, org := range orgs {
+		switch org.ID {
+		case int32(memberOrg):
+			memberOrgFound = true
+			if org.RoleID == 0 || org.RoleName != "Editor" {
+				t.Fatalf("super admin's membership should be preserved, got role ID %d and name %q", org.RoleID, org.RoleName)
+			}
+		case int32(foreignOrg):
+			foreignOrgFound = true
+			if org.RoleID != 0 || org.RoleName != "" {
+				t.Fatalf("non-member organization should have no membership, got role ID %d and name %q", org.RoleID, org.RoleName)
+			}
+		}
+	}
+	if !memberOrgFound || !foreignOrgFound {
+		t.Fatalf("super admin should see both organizations: member=%v foreign=%v", memberOrgFound, foreignOrgFound)
+	}
+}
+
 // The permissions the code checks must be the ones the database knows.
 func TestPermissionCatalogMatchesDatabase(t *testing.T) {
 	f := newAccessFixture(t)

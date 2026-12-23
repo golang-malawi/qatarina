@@ -4408,6 +4408,8 @@ export interface operations {
                 pageSize?: number;
                 /** @description Include closed test cases and test cases of closed test plans */
                 includeClosed?: boolean;
+                /** @description Only include test cases with no runs in their test plan */
+                notRunOnly?: boolean;
                 /** @description Comma-separated project IDs to filter by */
                 projects?: string;
                 /** @description Environment ID to filter by */
@@ -4524,6 +4526,8 @@ export interface operations {
                 testPlanID: number;
                 /** @description Include closed test cases and test cases of closed test plans */
                 includeClosed?: boolean;
+                /** @description Only include test cases with no runs in their test plan */
+                notRunOnly?: boolean;
                 /** @description Comma-separated project IDs to filter by */
                 projects?: string;
                 /** @description Environment ID to filter by */
