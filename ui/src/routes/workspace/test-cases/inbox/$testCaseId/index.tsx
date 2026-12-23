@@ -12,6 +12,7 @@ import {
   Portal,
   Text,
   Textarea,
+  NativeSelect,
 } from "@chakra-ui/react";
 import {
   IconChevronDown,
@@ -56,6 +57,8 @@ import {
   preconditionsChecklistKey,
 } from "@/lib/preconditions-checklist";
 import { useAuth } from "@/hooks/isLoggedIn";
+import { AppDialog } from "@/components/ui/app-dialog";
+import { useExecuteTestCaseMutation } from "@/services/TestExecutionService";
 
 // An inbox row is a test case in a test plan, so links carry the plan. Without it the
 // server opens the open assignment of the test case.
@@ -95,6 +98,31 @@ const QUICK_RESPONSES = [
   { label: "Works partially", autoSubmit: false },
   { label: "Unable to test", autoSubmit: false },
 ] as const;
+
+type AgentOption = {
+  id: string;
+  label: string;
+  capability: string;
+};
+
+// Keep agent choices extensible. IDs can later map to registered agent IDs returned
+// by the agent registration API instead of assuming a fixed runner enum.
+const AGENT_OPTIONS: AgentOption[] = [
+  { id: "browseruse", label: "Browser Use", capability: "Browser / web testing" },
+  { id: "playwright", label: "Playwright", capability: "Browser / web testing" },
+  { id: "cypress", label: "Cypress", capability: "Browser / web testing" },
+  { id: "basi", label: "Basi", capability: "Script-based testing" },
+  { id: "mcp", label: "MCP agent", capability: "Tools / browser / MCP" },
+  { id: "claude-code", label: "Claude Code", capability: "Agentic testing / repository tools" },
+  { id: "codex", label: "OpenAI Codex", capability: "Agentic testing / repository tools" },
+  { id: "openhands", label: "OpenHands", capability: "Browser / desktop / repository tools" },
+  { id: "android-testing", label: "Android testing agent", capability: "Android testing" },
+  { id: "ios-testing", label: "iOS testing agent", capability: "iOS testing" },
+  { id: "desktop-windows", label: "Windows desktop agent", capability: "Desktop Windows" },
+  { id: "desktop-macos", label: "macOS desktop agent", capability: "Desktop macOS" },
+  { id: "desktop-linux", label: "Linux desktop agent", capability: "Desktop Linux" },
+  { id: "custom", label: "Registered custom agent", capability: "Custom registered capabilities" },
+];
 
 type ActionItem = {
   value: string;
@@ -261,6 +289,18 @@ function InboxTestCaseView() {
   );
 
   const env = environments.find((e: any) => e.id === tc.environment_id);
+  const [agentRunOpen, setAgentRunOpen] = useState(false);
+  const [selectedEnvironmentId, setSelectedEnvironmentId] = useState(
+    tc.environment_id ? String(tc.environment_id) : "",
+  );
+  const [selectedAgent, setSelectedAgent] = useState(
+    AGENT_OPTIONS.some((agent) => agent.id === (tc as { runner?: string }).runner)
+      ? (tc as { runner: string }).runner
+      : "browseruse",
+  );
+  const [customAgentId, setCustomAgentId] = useState("");
+  const [agentApiKey, setAgentApiKey] = useState("");
+  const executeAgentMutation = useExecuteTestCaseMutation();
 
   const markViewedMutation = useMutation({
     mutationFn: () => markInboxTestCaseViewed(testCaseId, testPlanID),
@@ -415,6 +455,49 @@ function InboxTestCaseView() {
     });
   };
 
+  const handleRunWithAgent = async () => {
+    if (!tc.id) {
+      toaster.create({ title: "Error", description: "Test case ID is missing.", type: "error" });
+      return;
+    }
+    if (!selectedAgent) {
+      toaster.create({ title: "Error", description: "Select an agent before starting.", type: "error" });
+      return;
+    }
+    const agentId = selectedAgent === "custom"
+      ? customAgentId.trim()
+      : selectedAgent;
+    if (!agentId) {
+      toaster.create({
+        title: "Error",
+        description: "Enter the registered agent ID.",
+        type: "error",
+      });
+      return;
+    }
+
+    try {
+      await executeAgentMutation.mutateAsync({
+        testCaseID: tc.id,
+        testPlanID: tc.test_plan_id,
+        runner: agentId,
+      });
+      setAgentApiKey("");
+      setAgentRunOpen(false);
+      toaster.create({
+        title: "Agent run started",
+        description: `Started ${selectedAgent} execution.`,
+        type: "success",
+      });
+    } catch (error) {
+      toaster.create({
+        title: "Could not start agent run",
+        description: error instanceof Error ? error.message : "Unknown error occurred",
+        type: "error",
+      });
+    }
+  };
+
   const goToTestPlan = () =>
     navigate({ to: `/projects/${tc.project_id}/test-plans/${tc.test_plan_id}/` });
 
@@ -505,6 +588,9 @@ function InboxTestCaseView() {
             <Menu.Item value="" onClick={() => navigate({ to: `/projects/${tc.project_id}/test-cases/${testCaseId}/` })}>
               View
             </Menu.Item>
+            <Menu.Item value="run-with-agent" onClick={() => setAgentRunOpen(true)}>
+              Run with agent
+            </Menu.Item>
             {tc.is_viewed && (
               <>
                 <Menu.Separator />
@@ -520,6 +606,97 @@ function InboxTestCaseView() {
           </Menu.Content>
         </Menu.Root>
       </Flex>
+
+      <AppDialog
+        title="Run test with agent"
+        open={agentRunOpen}
+        onOpenChange={({ open }) => setAgentRunOpen(open)}
+        showCloseTrigger
+        footer={
+          <Flex justify="flex-end" gap={2}>
+            <Button variant="outline" onClick={() => setAgentRunOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              colorPalette="brand"
+              loading={executeAgentMutation.isPending}
+              onClick={handleRunWithAgent}
+            >
+              Start
+            </Button>
+          </Flex>
+        }
+      >
+        <Flex direction="column" gap={4}>
+          <Box>
+            <Text mb={2} fontWeight="medium">Environment</Text>
+            <NativeSelect.Root>
+              <NativeSelect.Field
+                value={selectedEnvironmentId}
+                onChange={(event) => setSelectedEnvironmentId(event.target.value)}
+                aria-label="Environment"
+              >
+                <option value="">Default environment</option>
+                {environments.map((environment: any) => (
+                  <option key={environment.id} value={String(environment.id)}>
+                    {environment.name || environment.title || `Environment ${environment.id}`}
+                  </option>
+                ))}
+              </NativeSelect.Field>
+              <NativeSelect.Indicator />
+            </NativeSelect.Root>
+          </Box>
+
+          <Box>
+            <Text mb={2} fontWeight="medium">Agent</Text>
+            <NativeSelect.Root>
+              <NativeSelect.Field
+                value={selectedAgent}
+                onChange={(event) => setSelectedAgent(event.target.value)}
+                aria-label="Agent"
+              >
+                {AGENT_OPTIONS.map((agent) => (
+                  <option key={agent.id} value={agent.id}>
+                    {agent.label} - {agent.capability}
+                  </option>
+                ))}
+              </NativeSelect.Field>
+              <NativeSelect.Indicator />
+            </NativeSelect.Root>
+            {selectedAgent !== "custom" && (
+              <Text mt={2} fontSize="xs" color="fg.muted">
+                {AGENT_OPTIONS.find((agent) => agent.id === selectedAgent)?.capability}
+              </Text>
+            )}
+          </Box>
+
+          {selectedAgent === "custom" && (
+            <Box>
+              <Text mb={2} fontWeight="medium">Registered agent ID</Text>
+              <Input
+                value={customAgentId}
+                onChange={(event) => setCustomAgentId(event.target.value)}
+                placeholder="Enter an agent registration ID"
+                autoComplete="off"
+              />
+              <Text mt={2} fontSize="xs" color="fg.muted">
+                Supports agents registered with MCP or one of the test execution capabilities.
+              </Text>
+            </Box>
+          )}
+
+          <Box>
+            <Text mb={2} fontWeight="medium">API key <Text as="span" color="fg.muted" fontWeight="normal">(optional)</Text></Text>
+            <Input
+              type="password"
+              value={agentApiKey}
+              onChange={(event) => setAgentApiKey(event.target.value)}
+              placeholder="Enter model API key"
+              autoComplete="off"
+            />
+          </Box>
+        </Flex>
+      </AppDialog>
 
       <Container my="4">
         <Text color="fg.muted">
