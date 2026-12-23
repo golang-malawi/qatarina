@@ -426,7 +426,7 @@ type TestCaseRelation struct {
 type TestCaseSequence struct {
 	ProjectID       int32
 	Prefix          string
-	CurrentVal      int32
+	CurrentVal      int64
 	LastGeneratedAt sql.NullTime
 }
 
