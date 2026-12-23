@@ -7423,11 +7423,6 @@ WHERE pc.assigned_to_id = $1
     )
     AND tp.is_complete IS NOT TRUE
   ))
-  AND ($3::int[] IS NULL OR tc.project_id = ANY($3::int[]))
-  AND ($4::int = 0 OR tp.environment_id = $4::int)
-  AND ($5::bigint = 0 OR pc.test_plan_id = $5::bigint)
-  AND ($6::text = '' OR tc.feature_or_module = $6::text)
-  AND (NOT $7::bool OR pc.viewed_at IS NULL)
   AND (NOT $3::bool OR NOT EXISTS (
     SELECT 1 FROM test_runs tr
     WHERE tr.test_case_id = pc.test_case_id AND tr.test_plan_id = pc.test_plan_id
@@ -7436,11 +7431,12 @@ WHERE pc.assigned_to_id = $1
   AND ($5::int = 0 OR tp.environment_id = $5::int)
   AND ($6::bigint = 0 OR pc.test_plan_id = $6::bigint)
   AND ($7::text = '' OR tc.feature_or_module = $7::text)
+  AND (NOT $8::bool OR pc.viewed_at IS NULL)
   AND (
-    $8::text = ''
-    OR tc.title ILIKE '%' || $8::text || '%'
-    OR tc.code ILIKE '%' || $8::text || '%'
-    OR tc.feature_or_module ILIKE '%' || $8::text || '%'
+    $9::text = ''
+    OR tc.title ILIKE '%' || $9::text || '%'
+    OR tc.code ILIKE '%' || $9::text || '%'
+    OR tc.feature_or_module ILIKE '%' || $9::text || '%'
   )
 `
 
@@ -7750,11 +7746,6 @@ WITH inbox AS (
           )
           AND tp.is_complete IS NOT TRUE
         ))
-        AND ($5::int[] IS NULL OR tc.project_id = ANY($5::int[]))
-        AND ($6::int = 0 OR tp.environment_id = $6::int)
-        AND ($7::bigint = 0 OR pc.test_plan_id = $7::bigint)
-        AND ($8::text = '' OR tc.feature_or_module = $8::text)
-        AND (NOT $9::bool OR pc.viewed_at IS NULL)
         AND (NOT $5::bool OR NOT EXISTS (
           SELECT 1 FROM test_runs tr
           WHERE tr.test_case_id = pc.test_case_id AND tr.test_plan_id = pc.test_plan_id
@@ -7763,11 +7754,12 @@ WITH inbox AS (
         AND ($7::int = 0 OR tp.environment_id = $7::int)
         AND ($8::bigint = 0 OR pc.test_plan_id = $8::bigint)
         AND ($9::text = '' OR tc.feature_or_module = $9::text)
+        AND (NOT $10::bool OR pc.viewed_at IS NULL)
         AND (
-          $10::text = ''
-          OR tc.title ILIKE '%' || $10::text || '%'
-          OR tc.code ILIKE '%' || $10::text || '%'
-          OR tc.feature_or_module ILIKE '%' || $10::text || '%'
+          $11::text = ''
+          OR tc.title ILIKE '%' || $11::text || '%'
+          OR tc.code ILIKE '%' || $11::text || '%'
+          OR tc.feature_or_module ILIKE '%' || $11::text || '%'
         )
       )
     )
@@ -7893,11 +7885,6 @@ WHERE pc.assigned_to_id = $1
     )
     AND tp.is_complete IS NOT TRUE
   ))
-  AND ($3::int[] IS NULL OR tc.project_id = ANY($3::int[]))
-  AND ($4::int = 0 OR tp.environment_id = $4::int)
-  AND ($5::bigint = 0 OR pc.test_plan_id = $5::bigint)
-  AND ($6::text = '' OR tc.feature_or_module = $6::text)
-  AND (NOT $7::bool OR pc.viewed_at IS NULL)
   AND (NOT $3::bool OR NOT EXISTS (
     SELECT 1 FROM test_runs tr
     WHERE tr.test_case_id = pc.test_case_id AND tr.test_plan_id = pc.test_plan_id
@@ -7906,14 +7893,15 @@ WHERE pc.assigned_to_id = $1
   AND ($5::int = 0 OR tp.environment_id = $5::int)
   AND ($6::bigint = 0 OR pc.test_plan_id = $6::bigint)
   AND ($7::text = '' OR tc.feature_or_module = $7::text)
+  AND (NOT $8::bool OR pc.viewed_at IS NULL)
   AND (
-    $8::text = ''
-    OR tc.title ILIKE '%' || $8::text || '%'
-    OR tc.code ILIKE '%' || $8::text || '%'
-    OR tc.feature_or_module ILIKE '%' || $8::text || '%'
+    $9::text = ''
+    OR tc.title ILIKE '%' || $9::text || '%'
+    OR tc.code ILIKE '%' || $9::text || '%'
+    OR tc.feature_or_module ILIKE '%' || $9::text || '%'
   )
 ORDER BY pc.test_plan_id DESC, tc.created_at DESC, tc.id DESC
-LIMIT $10::int OFFSET $9::int
+LIMIT $11::int OFFSET $10::int
 `
 
 type TestCaseListByAssignedUserParams struct {

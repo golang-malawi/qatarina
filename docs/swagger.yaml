@@ -391,6 +391,8 @@ components:
       properties:
         actual_result:
           type: string
+        assigned_to_id:
+          type: integer
         attachment_count:
           type: integer
         code:
@@ -1921,6 +1923,8 @@ components:
       properties:
         actual_result:
           type: string
+        assigned_to_id:
+          type: integer
         attachment_count:
           type: integer
         code:
@@ -2822,6 +2826,11 @@ paths:
         name: search
         schema:
           type: string
+      - description: Only include test cases that have not been viewed
+        in: query
+        name: unreadOnly
+        schema:
+          type: boolean
       requestBody:
         content:
           application/json:

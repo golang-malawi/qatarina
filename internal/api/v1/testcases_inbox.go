@@ -234,6 +234,7 @@ func GetAssignedTestCase(testCasesService services.TestCaseService, logger loggi
 //	@Param          testPlanFilter  query   int     false   "Test Plan ID to filter by"
 //	@Param          module          query   string  false   "Feature or module name to filter by"
 //	@Param          search          query   string  false   "Search title, code or feature/module"
+//	@Param          unreadOnly      query   bool    false   "Only include test cases that have not been viewed"
 //	@Success        200         {object}    schema.InboxNavigationResponse
 //	@Failure        400         {object}    problemdetail.ProblemDetail
 //	@Failure        404         {object}    problemdetail.ProblemDetail
